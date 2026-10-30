@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, Globe, QrCode, Smartphone, Wifi, X } from "lucide-react";
 import { api, type NetworkInfo } from "@/lib/api";
 
@@ -8,6 +8,8 @@ interface Props {
 }
 
 export function PhoneConnectModal({ isOpen, onClose }: Props) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{if(isOpen && dialog.current && !dialog.current.open) dialog.current.showModal();},[isOpen]);
   const [network, setNetwork] = useState<NetworkInfo | null>(null);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -36,7 +38,7 @@ export function PhoneConnectModal({ isOpen, onClose }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
+    <dialog ref={dialog} className="phone-connect-dialog" aria-label="Connect phone" onCancel={onClose} onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
       <div
         className="relative w-full max-w-md rounded-2xl border border-border p-6 shadow-2xl overflow-hidden"
         style={{ backgroundColor: "var(--background)", color: "var(--foreground)", opacity: 1 }}
@@ -55,7 +57,7 @@ export function PhoneConnectModal({ isOpen, onClose }: Props) {
           <button
             onClick={onClose}
             className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-            aria-label="Close"
+            aria-label="Close phone connection"
           >
             <X className="w-4 h-4" />
           </button>
@@ -138,15 +140,8 @@ export function PhoneConnectModal({ isOpen, onClose }: Props) {
           </div>
         </div>
 
-        <div className="pt-2 flex justify-end">
-          <button
-            onClick={onClose}
-            className="px-5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-medium hover:opacity-90 active:scale-95 transition-all shadow-sm"
-          >
-            Done
-          </button>
-        </div>
+
       </div>
-    </div>
+    </dialog>
   );
 }

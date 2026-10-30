@@ -15,7 +15,7 @@ from cse.config import Settings
 from cse.types import Evidence
 from cse.progress import emit
 
-_CITE = re.compile(r"\[([A-Za-z0-9_.:-]+)\]")
+_CITE = re.compile(r"\[([A-Za-z0-9_.:-]+(?:,\s*[A-Za-z0-9_.:-]+)*)\]")
 
 SYSTEM_PROMPT = (
     "You answer questions using ONLY the evidence provided. "
@@ -29,10 +29,15 @@ SYSTEM_PROMPT = (
 
 def parse_citations(text: str, allowed: set[str]) -> list[str]:
     out: list[str] = []
-    for cid in _CITE.findall(text):
-        if cid in allowed and cid not in out:
-            out.append(cid)
+    for group in _CITE.findall(text):
+        for cid in (part.strip() for part in group.split(',')):
+            if cid in allowed and cid not in out:
+                out.append(cid)
     return out
+
+
+def normalize_citations(text: str, allowed: set[str]) -> str:
+    return _CITE.sub(lambda match: ' '.join(f'[{cid}]' for cid in parse_citations(match[0], allowed)), text)
 
 
 def build_prompt(question: str, evidence: list[Evidence], note: str) -> str:
@@ -181,7 +186,8 @@ class LLMClient:
                                    {"role": "user", "content": build_prompt(question, evidence, note)}])
         if not text:
             return "", []
-        return text, parse_citations(text, {e.record.id for e in evidence})
+        allowed = {e.record.id for e in evidence}
+        return normalize_citations(text, allowed), parse_citations(text, allowed)
 
     def clarify(self, question: str, readings: list[str]) -> str:
         user = f"Question: {question}\nPossible readings: {'; '.join(readings) or 'unknown'}"

@@ -123,9 +123,9 @@ def test_compare_runs_in_parallel(company_app, monkeypatch):
     def system(name, adaptive):
         runner, decider = original(name, adaptive)
         run = runner.run
-        def sync(*args):
+        def sync(*args, **kwargs):
             barrier.wait()
-            return run(*args)
+            return run(*args, **kwargs)
         runner.run = sync
         return runner, decider
     monkeypatch.setattr(company_app, '_system', system)
@@ -198,3 +198,62 @@ def test_remote_access_requires_key_and_blocks_mcp_editing(tmp_path):
     assert key_ok("s3cret", {"X-CopyThat-Key": "s3cret"}, "")
     assert not key_ok("s3cret", {}, "key=s3cret")
     assert not key_ok("s3cret", {}, "") and not key_ok("s3cret", {"Cookie": "cse_key=nope"}, "")
+
+
+def test_missing_pdf_asks_for_upload_without_model_calls(company_app):
+    company_app.make_llm = lambda: (_ for _ in ()).throw(AssertionError('must not call a model'))
+    out = company_app.ask('give me a briefing about the pdf', mode='compare')
+    for response in out.values():
+        assert response['result']['action'] == 'clarify'
+        assert 'Upload' in response['result']['answer']
+        assert response['result']['calls_used'] == 0
+        assert response['result']['usage']['total_tokens'] == 0
+
+
+def test_pdf_summary_reads_uploaded_file_in_both_compare_modes(company_app):
+    company_app.uploads.add('brief.txt', b'The release freeze starts on 1 December.')
+    seen = []
+    class Writer:
+        last_error = ''
+        tokens_in = tokens_out = cost_usd = estimated_calls = 0
+        def answer(self, question, evidence, note=''):
+            seen.append([e.record.id for e in evidence])
+            return 'Release freeze starts 1 December. [U-brief-1]', ['U-brief-1']
+        def chat(self, messages, *args):
+            seen.append(messages[1]['content'])
+            return 'Release freeze starts 1 December. [U-brief-1]'
+    company_app.make_llm = Writer
+    company_app.make_decider = lambda: FakeJev(lambda name, q: {'score': 3} if name.startswith(('rel_', 'dir_')) else
+        {'choice': 'unrelated', 'probabilities': {'contradict': 0}} if name.startswith('pair_') else
+        {'noul': .01 if name in ('ambiguous', 'underspecified') else .99})
+    out = company_app.ask('Summarize the uploaded file', mode='compare')
+    assert all(response['result']['action'] == 'answered' for response in out.values())
+    assert out['engine']['ranking'][0]['source'] == 'uploads'
+    assert out['long_context']['rows_read'] == 1
+    assert all('uploads' == e['source'] for e in out['engine']['evidence'])
+    assert seen
+
+
+def test_ambiguous_uploaded_file_requests_selection(company_app):
+    company_app.uploads.add('one.txt', b'First document.')
+    company_app.uploads.add('two.txt', b'Second document.')
+    out = company_app.ask('Summarize the uploaded file')
+    assert out['result']['action'] == 'clarify'
+    assert 'one.txt' in out['result']['answer'] and 'two.txt' in out['result']['answer']
+    assert out['result']['calls_used'] == 0
+
+
+def test_large_uploaded_summary_reads_every_part_or_reports_budget(company_app):
+    company_app.uploads.add('manual.txt', '\n\n'.join(f'Section {i}: ' + 'Physics laboratory procedures. ' * 27 for i in range(53)).encode())
+    total = company_app.uploads.files()[0]['chunks']
+    assert total > 40
+    company_app.make_decider = lambda: FakeJev(lambda name, q: {'score': 3} if name.startswith(('rel_', 'dir_')) else
+        {'choice': 'unrelated', 'probabilities': {'contradict': 0}} if name.startswith('pair_') else
+        {'noul': .01 if name in ('ambiguous', 'underspecified') else .99})
+    company_app.make_llm = lambda: FakeLLM(lambda q, evidence, note: f'Summary [{evidence[0].record.id}]')
+    complete = company_app.ask('Give me a briefing about the uploaded file', budget=2)
+    assert len(complete['evidence']) == total
+    assert complete['result']['action'] == 'answered'
+    limited = company_app.ask('Give me a briefing about the uploaded file', budget=1)
+    assert limited['result']['action'] == 'withheld'
+    assert f'40 of {total}' in limited['result']['answer']

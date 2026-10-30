@@ -165,3 +165,18 @@ def test_auth_http_gate_and_dev_login(auth_server):
     with pytest.raises(urllib.error.HTTPError) as exc_info:
         urllib.request.urlopen(auth_req)
     assert exc_info.value.code == 401
+
+
+def test_device_identity_bootstraps_login_without_exposing_workspace(auth_server):
+    with urllib.request.urlopen(f'{auth_server}/api/remote/whoami') as response:
+        identity = json.loads(response.read())
+        assert identity['local'] is True
+        assert identity['device'] == 'laptop'
+    for endpoint in ('/api/meta', '/api/sessions', '/api/mcp/sources'):
+        with pytest.raises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(auth_server + endpoint)
+        assert error.value.code == 401
+    request = urllib.request.Request(auth_server + '/api/remote/whoami', headers={'X-Forwarded-For':'203.0.113.42'})
+    with pytest.raises(urllib.error.HTTPError) as error:
+        urllib.request.urlopen(request)
+    assert error.value.code == 401

@@ -95,13 +95,14 @@ def test_scoring_attaches_image_assets_to_jev(tmp_path):
     assert "img0" in jev.calls[-1][1]["rel_0"]["instructions"]
 
 
-def test_scanned_pdf_is_read_page_by_page(tmp_path):
+def test_scanned_pdf_is_read_page_by_page(tmp_path, monkeypatch):
     from pathlib import Path
     pdf = Path("/home/vinay/Downloads/G1.pdf")
     import pytest
     if not pdf.exists():
         pytest.skip("sample scanned PDF not available")
     store = UploadStore(tmp_path / "u.db")
+    monkeypatch.setattr('cse.uploads.local_ocr', lambda _: '')
     pages = []
 
     def transcribe(b64):
@@ -120,3 +121,31 @@ def test_search_brings_the_following_chunk_with_a_heading(tmp_path):
     store.add("brief.txt", text.encode())
     ids = [r.id for r in store.search("core requirements engine", 4)]
     assert ids[0] == "U-brief-1" and "U-brief-2" in ids
+
+
+def test_scanned_pdf_uses_local_ocr_when_vision_returns_nothing(tmp_path, monkeypatch):
+    from pathlib import Path
+    import pytest
+    from cse import uploads
+    pdf = Path('/home/vinay/Downloads/G1.pdf')
+    if not pdf.exists():
+        pytest.skip('sample scanned PDF not available')
+    monkeypatch.setattr(uploads, 'local_ocr', lambda data: 'Context selection challenge. Documents, conversations and tickets.')
+    store = UploadStore(tmp_path / 'ocr.db')
+    assert store.add('G1.pdf', pdf.read_bytes(), transcribe=lambda _: '') >= 5
+    assert store.search('context selection', 3)
+
+
+def test_ocr_failure_preserves_existing_upload(tmp_path, monkeypatch):
+    from pathlib import Path
+    import pytest
+    from cse import uploads
+    pdf = Path('/home/vinay/Downloads/G1.pdf')
+    if not pdf.exists():
+        pytest.skip('sample scanned PDF not available')
+    store = UploadStore(tmp_path / 'ocr.db')
+    monkeypatch.setattr(uploads, 'local_ocr', lambda _: '')
+    store.add('G1.pdf', pdf.read_bytes(), transcribe=lambda _: 'Existing readable content')
+    with pytest.raises(ValueError, match='page'):
+        store.add('G1.pdf', pdf.read_bytes(), transcribe=lambda _: '')
+    assert store.search('Existing readable content', 3)

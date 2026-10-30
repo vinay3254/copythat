@@ -13,7 +13,7 @@ test('phone pairing removes invitation from URL and displays matching code', asy
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
-test('laptop displays pairing approval and a mobile approval sheet with mute', async ({ page }) => {
+test('laptop displays pairing and action requests in mobile approval popup', async ({ page }) => {
   let pending = true;
   let allow = false;
   await page.route('**/api/remote/whoami', route => route.fulfill({ json: { local: true, device: 'laptop', mute: false } }));
@@ -25,17 +25,16 @@ test('laptop displays pairing approval and a mobile approval sheet with mute', a
   await page.route('**/api/remote/approvals/*', async route => { expect(route.request().headers()['x-copythat-request']).toBe('1'); await route.fulfill({ json: { status: 'deny' } }); });
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');
-  const dialog = page.getByRole('dialog', { name: 'Devices and approvals' });
+  const dialog = page.getByRole('dialog', { name: 'Approval requests' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('ABCD6789')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Approve', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Approve device', exact: true }).click();
   expect(allow).toBe(true);
   await expect(dialog.getByText('Delete policy.txt')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Allow once' })).toBeVisible();
-  await dialog.getByLabel('Mute notifications on this device').check();
-  expect(await page.evaluate(() => localStorage.getItem('cse.mute'))).toBe('1');
+  await expect(page.getByRole('dialog', { name: 'Devices and approvals' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Review approvals later', exact: true }).click();
   await expect(dialog).not.toBeVisible();
 });
 

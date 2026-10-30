@@ -1,3 +1,6 @@
+import { createPortal } from 'react-dom';
+import { Smartphone } from 'lucide-react';
+import { ApprovalPopup } from '@/components/ApprovalPopup';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { get, remotePost, type Approval } from '@/lib/remote';
 
@@ -44,6 +47,15 @@ function RemotePanel({ identity }: { identity: Identity }) {
   const [pending, setPending] = useState<Pending[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
   const [open, setOpen] = useState(false);
+  const [requestsOpen, setRequestsOpen] = useState(false);
+  const [controlsHost,setControlsHost]=useState<HTMLElement|null>(null);
+  useEffect(()=>{
+    const update=()=>setControlsHost(document.getElementById('workspace-device-controls'));
+    update();
+    const observer=new MutationObserver(update);
+    observer.observe(document.body,{childList:true,subtree:true});
+    return ()=>observer.disconnect();
+  },[]);
   const [mute, setMute] = useState(identity.mute || localStorage.getItem('cse.mute') === '1');
   const [toast, setToast] = useState('');
   const [unread, setUnread] = useState(0);
@@ -82,7 +94,7 @@ function RemotePanel({ identity }: { identity: Identity }) {
     };
     void refresh();
     const timer = setInterval(refresh, 1000);
-    const requested = () => { setOpen(true); void refresh(); };
+    const requested = () => { setRequestsOpen(true); void refresh(); };
     window.addEventListener('copythat-approval', requested);
     return () => { active = false; clearInterval(timer); window.removeEventListener('copythat-approval', requested); };
   }, [identity.local]);
@@ -99,7 +111,7 @@ function RemotePanel({ identity }: { identity: Identity }) {
   useEffect(() => {
     for (const item of [...approvals, ...pending]) {
       if (!seen.current.has(item.id)) {
-        seen.current.add(item.id); setOpen(true);
+        seen.current.add(item.id); setRequestsOpen(true);
         window.dispatchEvent(new CustomEvent('copythat-notification', { detail: 'CopyThat needs your approval' }));
       }
     }
@@ -107,16 +119,19 @@ function RemotePanel({ identity }: { identity: Identity }) {
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 6000); return () => clearTimeout(t); }, [toast]);
   async function act(fn: () => Promise<unknown>) { try { await fn(); setError(''); } catch (e) { setError(e instanceof Error ? e.message : 'Action failed'); } }
   return <>
-    <button className="remote-badge" onClick={() => { setOpen(!open); setUnread(0); }} aria-expanded={open}>Devices & approvals {approvals.length + pending.length + unread > 0 && <b aria-label="Unread notifications">{approvals.length + pending.length + unread}</b>}</button>
+    {controlsHost && createPortal(<button className="remote-badge" aria-label="Devices & approvals" title="Devices & approvals" onClick={() => { if (approvals.length + pending.length) setRequestsOpen(true); else setOpen(!open); setUnread(0); }} aria-expanded={open}><Smartphone size={14}/><span>Devices</span> {approvals.length + pending.length + unread > 0 && <b aria-label="Unread notifications">{approvals.length + pending.length + unread}</b>}</button>,controlsHost)}
+    <ApprovalPopup open={requestsOpen} approvals={approvals} pending={pending} local={identity.local}
+      onClose={() => setRequestsOpen(false)} onResolved={id => {
+        setApprovals(items => items.filter(item => item.id !== id));
+        setPending(items => items.filter(item => item.id !== id));
+      }} />
     {toast && <div className="remote-toast" role="status">{toast}</div>}
     {open && <dialog ref={modal} className="remote-backdrop" aria-label="Devices and approvals" onCancel={() => setOpen(false)} onClick={() => setOpen(false)}><section ref={sheet} className="remote-sheet" onClick={e => e.stopPropagation()}>
       <button className="remote-close" autoFocus onClick={() => setOpen(false)}>Close</button><h2>Devices & approvals</h2>
       {error && <p role="alert">{error}</p>}
       <label><input type="checkbox" checked={mute} onChange={e => { const value = e.target.checked; setMute(value); localStorage.setItem('cse.mute', value ? '1' : '0'); if (!identity.local) void act(() => remotePost('/api/remote/device', { mute: value })); }} /> Mute notifications on this device</label>
       <button onClick={() => { if ('Notification' in window) void Notification.requestPermission(); }}>Enable browser notifications</button>
-      {pending.map(p => <article key={p.id}><h3>Pair {p.name}</h3><strong className="pair-code">{p.code}</strong><p>Approve only if this code matches your phone.</p>{[true, false].map(allow => <button key={String(allow)} onClick={() => void act(() => remotePost('/api/remote/pair/decide', { id: p.id, code: p.code, allow }))}>{allow ? 'Approve' : 'Deny'}</button>)}</article>)}
-      {approvals.map(a => <article key={a.id}><h3>{a.description || a.action.replaceAll('_', ' ')}</h3><p>Requested by {a.requester === 'laptop' ? 'Laptop' : devices.find(d => d.id === a.requester)?.name || a.requester.slice(0, 8)} · Expires {new Date(a.expires * 1000).toLocaleTimeString()}</p>{a.local_only && <p>Final confirmation on the laptop</p>}{['once', 'deny'].map(choice => <button key={choice} disabled={a.local_only && !identity.local} onClick={() => void act(() => remotePost('/api/remote/approvals/' + a.id, { choice }))}>{choice === 'once' ? 'Allow once' : 'Deny'}</button>)}</article>)}
-      {identity.local && <><h3>Paired devices</h3>{devices.filter(d => !d.revoked).map(d => <article key={d.id}><label>Device name<input aria-label={`Device name ${d.name}`} defaultValue={d.name} maxLength={80} onBlur={e => { if (e.target.value !== d.name) void act(() => remotePost('/api/remote/device', { id: d.id, name: e.target.value })); }} /></label><p>Paired {new Date(d.paired_at * 1000).toLocaleString()}<br/>Last seen {new Date(d.last_seen * 1000).toLocaleString()} · {d.ip}</p><button onClick={() => void act(() => remotePost('/api/remote/revoke', { id: d.id }))}>Revoke</button></article>)}
+      {identity.local && <><h3>Device connections</h3><button onClick={() => { setOpen(false); window.dispatchEvent(new Event('copythat-connect-phone')); }}>Connect phone</button><h3>Paired devices</h3>{devices.filter(d => !d.revoked).map(d => <article key={d.id}><label>Device name<input aria-label={`Device name ${d.name}`} defaultValue={d.name} maxLength={80} onBlur={e => { if (e.target.value !== d.name) void act(() => remotePost('/api/remote/device', { id: d.id, name: e.target.value })); }} /></label><p>Paired {new Date(d.paired_at * 1000).toLocaleString()}<br/>Last seen {new Date(d.last_seen * 1000).toLocaleString()} · {d.ip}</p><button onClick={() => void act(() => remotePost('/api/remote/revoke', { id: d.id }))}>Revoke</button></article>)}
       <button onClick={() => void act(() => remotePost('/api/remote/tunnel', {}))}>Start tunnel</button>
       <button onClick={() => void act(async () => setAudit((await get<{ audit: typeof audit }>('/api/remote/audit')).audit))}>Show audit</button>{audit.map((a, i) => <p key={i}>{new Date(a.at * 1000).toLocaleString()} · {a.action} · {a.decision}</p>)}</>}
     </section></dialog>}

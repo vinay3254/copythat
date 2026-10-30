@@ -21,3 +21,4 @@ traces/*.png
 node_modules/
 frontend/node_modules/
 reports/remote/
+mcp_repo_cache/

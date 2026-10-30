@@ -383,3 +383,28 @@ def test_mcp_servers_do_not_inherit_copythat_keys(monkeypatch):
     monkeypatch.setenv("PATH", "/usr/bin")
     env = base_env()
     assert "OPENROUTER_API_KEY" not in env and env["PATH"] == "/usr/bin"
+
+
+def test_github_query_scope_is_preserved():
+    search = tool('search_code', readonly=True, properties={'query': {'type': 'string'}}, required=['query'])
+    args = fill_arguments(search, 'pipeline', 3, {'query_prefix': 'repo:reshmabanu2823/context-selection-engine '})
+    assert args['query'] == 'repo:reshmabanu2823/context-selection-engine pipeline'
+
+
+def test_supabase_scoped_readonly_endpoint(tmp_path):
+    reg = McpSourceRegistry(tmp_path / 'sources.json')
+    reg.add(config(transport='http', url='https://mcp.supabase.com/mcp?project_ref=mjnxdopgfkgprsydhucr&read_only=true&features=database'))
+    for url in [
+        'https://mcp.supabase.com/mcp?project_ref=mjnxdopgfkgprsydhucr&read_only=false',
+        'https://mcp.supabase.com/mcp?access_token=secret&read_only=true',
+        'https://mcp.supabase.com/mcp?read_only=true',
+        'https://elsewhere.example/mcp?read_only=true',
+    ]:
+        with pytest.raises(ValueError):
+            reg.add(config(transport='http', url=url))
+
+
+def test_fixed_file_tool_does_not_invent_query_arguments():
+    read = tool('get_file_contents', readonly=True, properties={key: {'type': 'string'} for key in ('owner','repo','path','ref')}, required=['owner','repo'])
+    cfg = {'query_arg': None, 'extra_args': {'owner': 'team', 'repo': 'app', 'path': 'README.md'}}
+    assert fill_arguments(read, 'What does this app do?', 3, cfg) == cfg['extra_args']

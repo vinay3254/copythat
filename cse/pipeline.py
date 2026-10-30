@@ -28,11 +28,14 @@ SUFFICIENT = (
     "it is also True when the evidence shows the authoritative value of that fact, because the answer can then be given "
     "(for example: chat messages do not establish it; the ticket does). "
     "False when key facts are missing, only loosely related, or contradictory."
+    " For a briefing, overview or summary of an uploaded document, True when the evidence contains "
+    "the document content needed to summarize it; the evidence does not need to contain a pre-written summary."
 )
 UNDERSPECIFIED = (
     "True when the evidence shows the query could refer to clearly different things "
     "(for example two different systems or products sharing a name), so the user must say which. "
     "False when the evidence is about one thing."
+    " A request to summarize a whole uploaded document is not underspecified merely because that document covers multiple topics."
 )
 
 
@@ -194,6 +197,7 @@ class Engine:
 
         # 3. budgeted retrieval loop; each pass searches deeper
         evidence: dict[str, Evidence] = {}
+        required_records = getattr(self.connector, 'required_record_ids', frozenset())
         usable: list[Evidence] = []
         losers: dict[str, str] = {}
         unresolved: list[Conflict] = []
@@ -288,6 +292,11 @@ class Engine:
                     rnd["decision"] = "clarify: query underspecified"
                     trace.end()
                     return finish("clarify", clarifying_question([e.record for e in usable], question), [e.record.id for e in usable])
+                if required_records.difference(evidence):
+                    rnd['decision'] = 'continue: reading remaining document parts before summarizing'
+                    trace.add('document_coverage', read=len(required_records.intersection(evidence)), total=len(required_records))
+                    trace.end()
+                    continue
                 searched_n = len({e["source"] for e in trace.of_type("retrieve")})
                 searched_sources = {e['source'] for e in trace.of_type('retrieve')}
                 fast_stop = self._direct_stop(usable, src, order, probs, searched_sources, p_suf, unresolved)
@@ -311,6 +320,10 @@ class Engine:
 
         # 4. outcome
         searched = [e["source"] for e in trace.of_type("retrieve")]
+        if required_records.difference(evidence):
+            read = len(required_records.intersection(evidence))
+            return finish('withheld', f'Read {read} of {len(required_records)} document parts before the retrieval budget ran out. '
+                          'Increase effort or ask about a specific section to continue.', explanation=self._explain(probs, searched, []))
         if not usable:
             where = ", ".join(dict.fromkeys(searched)) or "no source (budget 0)"
             return finish("withheld", f"No supporting evidence found. Searched: {where}.",
