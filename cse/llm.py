@@ -1,0 +1,103 @@
+"""Answer writer: an LLM turns accepted evidence into a cited answer.
+
+The LLM never decides anything; it only writes. Citations it invents are dropped.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+from typing import Callable
+
+import httpx
+
+from cse.config import Settings
+from cse.types import Evidence
+
+_CITE = re.compile(r"\[([A-Za-z0-9_.:-]+)\]")
+
+SYSTEM_PROMPT = (
+    "You answer questions using ONLY the evidence provided. "
+    "Cite every claim with the evidence ID in square brackets, e.g. [T-01]. "
+    "Prefer newer and more authoritative evidence; if an older record is outdated, say so briefly. "
+    "If the evidence does not support an answer, reply exactly: insufficient evidence. "
+    "Be concise: at most 3 sentences."
+)
+
+
+def parse_citations(text: str, allowed: set[str]) -> list[str]:
+    out: list[str] = []
+    for cid in _CITE.findall(text):
+        if cid in allowed and cid not in out:
+            out.append(cid)
+    return out
+
+
+def build_prompt(question: str, evidence: list[Evidence], note: str) -> str:
+    lines = [f"Question: {question}", "", "Evidence:"]
+    lines += [e.record.render() for e in evidence]
+    if note:
+        lines += ["", f"Note: {note}"]
+    return "\n".join(lines)
+
+
+class LLMClient:
+    def __init__(
+        self, settings: Settings, http: httpx.Client | None = None, retries: int = 2, backoff: float = 0.5
+    ) -> None:
+        self.settings = settings
+        self.http = http or httpx.Client(timeout=60)
+        self.retries = retries
+        self.backoff = backoff
+        self.cost_usd = 0.0
+
+    def complete(self, system: str, user: str) -> str:
+        body = {
+            "model": self.settings.answer_model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "temperature": 0,
+        }
+        headers = {"Authorization": f"Bearer {self.settings.api_key}"}
+        url = f"{self.settings.base_url}/v1/chat/completions"
+        for attempt in range(self.retries + 1):
+            try:
+                resp = self.http.post(url, json=body, headers=headers)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    self.cost_usd += float(data.get("usage", {}).get("cost", 0.0))
+                    return data["choices"][0]["message"]["content"] or ""
+                if resp.status_code < 500 and resp.status_code != 429:
+                    break
+            except (httpx.HTTPError, ValueError, KeyError, IndexError):
+                pass
+            if attempt < self.retries:
+                time.sleep(self.backoff * (attempt + 1))
+        return ""
+
+    def answer(self, question: str, evidence: list[Evidence], note: str = "") -> tuple[str, list[str]]:
+        text = self.complete(SYSTEM_PROMPT, build_prompt(question, evidence, note))
+        if not text:
+            return "", []
+        return text, parse_citations(text, {e.record.id for e in evidence})
+
+    def clarify(self, question: str, readings: list[str]) -> str:
+        user = f"Question: {question}\nPossible readings: {'; '.join(readings) or 'unknown'}"
+        text = self.complete(
+            "Write one short clarifying question asking which reading the user means.", user
+        )
+        return text or f"Could you clarify what you mean by: {question}?"
+
+
+class FakeLLM:
+    def __init__(self, reply: Callable[[str, list[Evidence], str], str]) -> None:
+        self.reply = reply
+        self.calls: list[str] = []
+        self.cost_usd = 0.0
+
+    def answer(self, question: str, evidence: list[Evidence], note: str = "") -> tuple[str, list[str]]:
+        self.calls.append(question)
+        text = self.reply(question, evidence, note)
+        return text, parse_citations(text, {e.record.id for e in evidence})
+
+    def clarify(self, question: str, readings: list[str]) -> str:
+        return f"Which do you mean: {', '.join(readings)}?" if readings else f"Can you clarify: {question}?"

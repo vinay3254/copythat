@@ -1,0 +1,42 @@
+import json
+
+import httpx
+
+from cse.config import Settings
+from cse.llm import FakeLLM, LLMClient, parse_citations
+from cse.types import Evidence
+
+
+def test_parse_citations_keeps_order_and_dedupes():
+    assert parse_citations("A [T-1] B [D-2] [T-1]", {"T-1", "D-2"}) == ["T-1", "D-2"]
+
+
+def test_invalid_citations_dropped():
+    assert parse_citations("[X-9] and [T-1]", {"T-1"}) == ["T-1"]
+
+
+def test_answer_uses_chat_endpoint(records):
+    seen = {}
+
+    def handler(req):
+        seen["url"] = str(req.url)
+        seen["body"] = json.loads(req.content)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "It is 30s [T-1] [Z-0]."}}],
+                                         "usage": {"cost": 0.0002}})
+
+    llm = LLMClient(Settings(api_key="k"), http=httpx.Client(transport=httpx.MockTransport(handler)), backoff=0)
+    text, cites = llm.answer("timeout?", [Evidence(record=records[0])])
+    assert seen["url"].endswith("/v1/chat/completions")
+    assert "[T-1]" in json.dumps(seen["body"])
+    assert cites == ["T-1"]
+    assert llm.cost_usd == 0.0002
+
+
+def test_answer_failure_returns_empty(records):
+    llm = LLMClient(Settings(api_key="k"), http=httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(500))), backoff=0)
+    assert llm.answer("q", [Evidence(record=records[0])]) == ("", [])
+
+
+def test_fake_llm(records):
+    f = FakeLLM(lambda q, ev, note: f"x [{ev[0].record.id}]")
+    assert f.answer("q", [Evidence(record=records[0])]) == ("x [T-1]", ["T-1"])
