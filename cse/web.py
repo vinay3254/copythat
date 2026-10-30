@@ -36,6 +36,17 @@ from urllib.parse import parse_qs, urlsplit
 from cse.uploads import MAX_BYTES, UploadStore, UploadsConnector
 from cse.mcp_sources import McpSourceRegistry, McpSourcesConnector, presets
 from cse.ui_data import evidence_rows, ranking_rows, round_rows, support_history
+import secrets
+from cse.auth import (
+    AuthStore,
+    AuthUser,
+    get_session_id_from_headers,
+    get_oauth_state_from_headers,
+    get_google_auth_url,
+    exchange_google_code,
+    get_github_auth_url,
+    exchange_github_code,
+)
 
 EXAMPLES = [
     {"title": "Conflicting sources", "question": "What is the API rate limit per key?"},
@@ -72,6 +83,7 @@ class WebApp:
     ) -> None:
         self.settings = settings
         self.uploads = _upload_store(settings)
+        self.auth = AuthStore(settings.report_dir / "auth.db")
         self.mcp_registry = mcp_registry if mcp_registry is not None else McpSourceRegistry()
         self.connector = McpSourcesConnector(UploadsConnector(connector, self.uploads), self.mcp_registry)
         self.combiner = combiner
@@ -113,6 +125,14 @@ class WebApp:
                 connector = load_connector(settings)
                 self.datasets[dataset] = WebApp(settings, connector, self.combiner, self.make_decider, self.make_llm, self.today, mcp_registry=self.mcp_registry)
             return self.datasets[dataset]
+
+    def auth_config(self) -> dict:
+        return {
+            "google_enabled": bool(self.settings.google_client_id and self.settings.google_client_secret),
+            "github_enabled": bool(self.settings.github_client_id and self.settings.github_client_secret),
+            "dev_login_allowed": True,
+            "auth_required": bool(self.settings.auth_required),
+        }
 
     # ---- API ----------------------------------------------------------
 
@@ -304,7 +324,11 @@ def make_handler(app: WebApp, static_dir: Path):
                 raise ValueError("request body must be an object")
             return body
 
-        def _guard(self, local_only: bool = False) -> bool:
+        def _current_user(self) -> AuthUser | None:
+            session_id = get_session_id_from_headers(self.headers)
+            return app.auth.get_user_by_session(session_id) if session_id else None
+
+        def _guard(self, local_only: bool = False, require_auth: bool = True) -> bool:
             """True when the request may proceed; otherwise an error response has been sent."""
             local = is_direct_local(getattr(self, "client_address", ("127.0.0.1", 0))[0], self.headers)
             if local_only and not local:
@@ -314,12 +338,89 @@ def make_handler(app: WebApp, static_dir: Path):
             if key and not local and not key_ok(key, self.headers, urlsplit(self.path).query):
                 self._json(401, {"error": "access key required: open the link shown in the CopyThat terminal"})
                 return False
+            if app.settings.auth_required and require_auth:
+                user = self._current_user()
+                if not user:
+                    self._json(401, {"error": "Authentication required", "code": "AUTH_REQUIRED"})
+                    return False
             return True
 
         def do_GET(self):
             path = self.path.split("?", 1)[0]
-            if path.startswith("/api/") and not self._guard():
+            is_public_api = path.startswith("/api/auth/") or path == "/api/network"
+            if path.startswith("/api/") and not is_public_api and not self._guard():
                 return
+            if path == "/api/auth/config":
+                return self._json(200, app.auth_config())
+            if path == "/api/auth/user":
+                user = self._current_user()
+                return self._json(200, {"authenticated": bool(user), "user": user.to_dict() if user else None})
+            if path == "/api/auth/login/google":
+                if not (app.settings.google_client_id and app.settings.google_client_secret):
+                    return self._json(400, {"error": "Google OAuth is not configured in .env"})
+                state = secrets.token_urlsafe(24)
+                host = self.headers.get("Host", f"127.0.0.1:{app.port}")
+                proto = "https" if (self.headers.get("X-Forwarded-Proto") == "https" or app.tunnel_url) else "http"
+                redirect_uri = f"{proto}://{host}/api/auth/callback/google"
+                auth_url = get_google_auth_url(app.settings.google_client_id, redirect_uri, state)
+                self.send_response(302)
+                self.send_header("Set-Cookie", f"cse_oauth_state={state}:google; Path=/; HttpOnly; SameSite=Lax; Max-Age=600")
+                self.send_header("Location", auth_url)
+                self.end_headers()
+                return
+            if path == "/api/auth/login/github":
+                if not (app.settings.github_client_id and app.settings.github_client_secret):
+                    return self._json(400, {"error": "GitHub OAuth is not configured in .env"})
+                state = secrets.token_urlsafe(24)
+                host = self.headers.get("Host", f"127.0.0.1:{app.port}")
+                proto = "https" if (self.headers.get("X-Forwarded-Proto") == "https" or app.tunnel_url) else "http"
+                redirect_uri = f"{proto}://{host}/api/auth/callback/github"
+                auth_url = get_github_auth_url(app.settings.github_client_id, redirect_uri, state)
+                self.send_response(302)
+                self.send_header("Set-Cookie", f"cse_oauth_state={state}:github; Path=/; HttpOnly; SameSite=Lax; Max-Age=600")
+                self.send_header("Location", auth_url)
+                self.end_headers()
+                return
+            if path == "/api/auth/callback/google":
+                query = parse_qs(urlsplit(self.path).query)
+                code = query.get("code", [""])[0]
+                state = query.get("state", [""])[0]
+                expected_state, _ = get_oauth_state_from_headers(self.headers)
+                if not code or not state or state != expected_state:
+                    return self._json(400, {"error": "Invalid or expired OAuth state parameter"})
+                host = self.headers.get("Host", f"127.0.0.1:{app.port}")
+                proto = "https" if (self.headers.get("X-Forwarded-Proto") == "https" or app.tunnel_url) else "http"
+                redirect_uri = f"{proto}://{host}/api/auth/callback/google"
+                try:
+                    user = exchange_google_code(code, app.settings.google_client_id, app.settings.google_client_secret, redirect_uri)
+                    session_id = app.auth.create_session(user)
+                    self.send_response(302)
+                    self.send_header("Set-Cookie", f"cse_session={session_id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000")
+                    self.send_header("Location", "/")
+                    self.end_headers()
+                    return
+                except Exception as e:
+                    return self._json(400, {"error": f"Google authentication failed: {e}"})
+            if path == "/api/auth/callback/github":
+                query = parse_qs(urlsplit(self.path).query)
+                code = query.get("code", [""])[0]
+                state = query.get("state", [""])[0]
+                expected_state, _ = get_oauth_state_from_headers(self.headers)
+                if not code or not state or state != expected_state:
+                    return self._json(400, {"error": "Invalid or expired OAuth state parameter"})
+                host = self.headers.get("Host", f"127.0.0.1:{app.port}")
+                proto = "https" if (self.headers.get("X-Forwarded-Proto") == "https" or app.tunnel_url) else "http"
+                redirect_uri = f"{proto}://{host}/api/auth/callback/github"
+                try:
+                    user = exchange_github_code(code, app.settings.github_client_id, app.settings.github_client_secret, redirect_uri)
+                    session_id = app.auth.create_session(user)
+                    self.send_response(302)
+                    self.send_header("Set-Cookie", f"cse_session={session_id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000")
+                    self.send_header("Location", "/")
+                    self.end_headers()
+                    return
+                except Exception as e:
+                    return self._json(400, {"error": f"GitHub authentication failed: {e}"})
             if not path.startswith("/api/") and getattr(app, "access_key", None) and \
                     not is_direct_local(getattr(self, "client_address", ("127.0.0.1", 0))[0], self.headers):
                 query_key = parse_qs(urlsplit(self.path).query).get("key", [""])[0]
@@ -366,7 +467,36 @@ def make_handler(app: WebApp, static_dir: Path):
             self.wfile.write(data)
 
         def do_POST(self):
-            if not self._guard(local_only=self.path.startswith("/api/mcp/sources")):
+            path = self.path.split("?", 1)[0]
+            if path == "/api/auth/logout":
+                session_id = get_session_id_from_headers(self.headers)
+                if session_id:
+                    app.auth.delete_session(session_id)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Set-Cookie", "cse_session=; Path=/; HttpOnly; Max-Age=0")
+                self.send_header("Content-Length", "11")
+                self.end_headers()
+                self.wfile.write(b'{"ok":true}')
+                return
+            if path == "/api/auth/dev-login":
+                try:
+                    body = self._body() if self.headers.get("Content-Length") else {}
+                except Exception:
+                    body = {}
+                name = body.get("name") or "Dev User"
+                email = body.get("email") or "dev@local.copythat"
+                user = AuthUser(id=f"dev:{secrets.token_hex(4)}", name=name, email=email, avatar_url=None, provider="dev")
+                session_id = app.auth.create_session(user)
+                data = json.dumps({"authenticated": True, "user": user.to_dict()}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Set-Cookie", f"cse_session={session_id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            if not self._guard(local_only=path.startswith("/api/mcp/sources")):
                 return
             if self.path.split("?", 1)[0] == "/api/upload":
                 name = parse_qs(urlsplit(self.path).query).get("name", [""])[0]
