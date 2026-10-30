@@ -133,9 +133,9 @@ export default function App() {
           </div>
           <div className="flex-1" />
           <span className="hidden items-center gap-2 rounded-full border px-2.5 py-1 text-xs text-muted-foreground sm:inline-flex"
-            title={jevDown ? "Jev is unavailable; decisions use the rule-based fallback" : `Decisions by ${meta?.jev_model ?? "Jev"}`}>
+            title={jevDown ? "Decision service unavailable: using rule-based decisions" : "Decision service connected"}>
             <span className={cn("size-1.5 rounded-full", jevDown ? "bg-warn" : "bg-ok")} />
-            {jevDown ? "Rule-based fallback" : "Jev online"}
+            {jevDown ? "Limited mode" : "Online"}
           </span>
           <button onClick={() => { setMessages([]); setSelected(null); setPanelOpen(false); }}
             className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="New chat" title="New chat">
