@@ -1,0 +1,231 @@
+import { useState } from "react";
+import { X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { OUTCOME, type AskResponse } from "@/lib/api";
+
+const TABS = ["Overview", "Evidence", "Rounds", "Compare", "Trace"] as const;
+type Tab = (typeof TABS)[number];
+const LINE_COLORS = ["var(--foreground)", "var(--info)", "var(--warn)", "var(--ok)", "var(--bad)", "var(--muted-foreground)"];
+
+const f = (n: number | null | undefined, d = 2) => (n == null ? "–" : Number(n).toFixed(d));
+
+function Bar({ label, value, tick, dim, note }: { label: string; value: number | null; tick?: number; dim?: boolean; note?: string }) {
+  const v = Math.max(0, Math.min(1, value ?? 0));
+  return (
+    <div className="grid grid-cols-[96px_1fr_36px] items-center gap-3 text-[13px]">
+      <span className="truncate text-muted-foreground">
+        {label}
+        {note && <span className="ml-1.5 text-[11px] text-muted-foreground/70">{note}</span>}
+      </span>
+      <span className="relative h-1.5 rounded-full bg-muted">
+        <span className={cn("absolute inset-y-0 left-0 rounded-full", dim ? "bg-muted-foreground/40" : "bg-foreground")} style={{ width: `${v * 100}%` }} />
+        {tick != null && <span className="absolute -top-1 -bottom-1 w-px bg-bad" style={{ left: `${tick * 100}%` }} />}
+      </span>
+      <span className="text-right font-mono text-xs tabular-nums">{f(value)}</span>
+    </div>
+  );
+}
+
+function Section({ title, children, note }: { title: string; children: React.ReactNode; note?: string }) {
+  return (
+    <section className="space-y-3">
+      <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{title}</h3>
+      {children}
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+    </section>
+  );
+}
+
+function Spark({ history }: { history: AskResponse["history"] }) {
+  const steps = [...new Set(history.map((h) => h.step))].sort((a, b) => a - b);
+  const ids = [...new Set(history.map((h) => h.id))];
+  const W = 380, H = 110;
+  const x = (s: number) => 12 + ((s - steps[0]) / Math.max(1, steps.length - 1)) * (W - 24);
+  const y = (p: number) => 8 + (1 - p) * (H - 16);
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-28 w-full" role="img" aria-label="P(supports) per record across scoring steps">
+        <line x1="12" x2={W - 12} y1={y(0.5)} y2={y(0.5)} stroke="var(--border)" strokeDasharray="3 4" />
+        {ids.map((id, i) => {
+          const pts = history.filter((h) => h.id === id);
+          const c = LINE_COLORS[i % LINE_COLORS.length];
+          return (
+            <g key={id}>
+              <polyline fill="none" stroke={c} strokeWidth="1.5" points={pts.map((p) => `${x(p.step)},${y(p.p_support)}`).join(" ")} />
+              {pts.map((p) => <circle key={p.step} cx={x(p.step)} cy={y(p.p_support)} r="2.5" fill={c} />)}
+            </g>
+          );
+        })}
+      </svg>
+      <div className="mt-1 flex flex-wrap gap-3 text-xs text-muted-foreground">
+        {ids.map((id, i) => (
+          <span key={id} className="inline-flex items-center gap-1.5">
+            <span className="size-2 rounded-full" style={{ background: LINE_COLORS[i % LINE_COLORS.length] }} />
+            {id}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function statusTone(s: string) {
+  if (s === "cited") return "text-ok bg-ok/10";
+  if (s.startsWith("lost")) return "text-bad bg-bad/10";
+  if (s.startsWith("outdated")) return "text-warn bg-warn/15";
+  return "text-muted-foreground bg-muted";
+}
+
+export function DetailsPanel({ data, focus, onClose }: { data: AskResponse | null; focus: string | null; onClose: () => void }) {
+  const [tab, setTab] = useState<Tab>(focus ? "Evidence" : "Overview");
+  const [lastFocus, setLastFocus] = useState(focus);
+  if (focus !== lastFocus) {
+    setLastFocus(focus);
+    if (focus) setTab("Evidence");
+  }
+
+  return (
+    <aside className="flex h-full w-full flex-col border-l bg-background">
+      <div className="flex items-start gap-3 px-5 pt-4 pb-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium">Decisions</p>
+          <p className="truncate text-xs text-muted-foreground">{data ? data.result.question : "Ask a question to see how it was answered"}</p>
+        </div>
+        <button onClick={onClose} className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Close panel">
+          <X className="size-4" />
+        </button>
+      </div>
+
+      <div className="px-5">
+        <div className="flex gap-1 rounded-lg bg-muted p-1">
+          {TABS.map((t) => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={cn("flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors",
+                tab === t ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="scroll-thin flex-1 space-y-7 overflow-y-auto px-5 py-5">
+        {!data && <p className="text-sm text-muted-foreground">No answer selected yet.</p>}
+
+        {data && tab === "Overview" && (
+          <>
+            {data.ambiguity != null && (
+              <Section title="Is the question clear?" note={`Asks for clarification before searching at ${data.thresholds.ambiguity} or above (red mark).`}>
+                <Bar label="P(too vague)" value={data.ambiguity} tick={data.thresholds.ambiguity} />
+              </Section>
+            )}
+            {data.ranking.length > 0 ? (
+              <Section title="Where to look" note={`P(useful) from the question and each source’s description. Below ${data.thresholds.floor} is skipped.`}>
+                <div className="space-y-2.5">
+                  {data.ranking.map((r) => (
+                    <Bar key={r.source} label={r.source} value={r.p_useful} tick={data.thresholds.floor} dim={!r.searched}
+                      note={r.searched ? undefined : r.skipped ? "skipped" : "not needed"} />
+                  ))}
+                </div>
+              </Section>
+            ) : data.result.calls_used === 0 && (
+              <p className="text-sm text-muted-foreground">Stopped before searching: the question was too vague.</p>
+            )}
+            {new Set(data.history.map((h) => h.step)).size > 1 && (
+              <Section title="How evidence weights changed">
+                <Spark history={data.history} />
+              </Section>
+            )}
+            {data.conflicts.length > 0 && (
+              <Section title="Contradictions">
+                {data.conflicts.map((c) => (
+                  <p key={c.a + c.b} className="text-sm"><span className="font-mono text-xs">{c.a}</span> vs <span className="font-mono text-xs">{c.b}</span></p>
+                ))}
+              </Section>
+            )}
+          </>
+        )}
+
+        {data && tab === "Evidence" && (
+          data.evidence.length === 0 ? <p className="text-sm text-muted-foreground">No evidence retrieved.</p> : (
+            <div className="space-y-3">
+              <p className="text-xs text-muted-foreground">Credibility = authority × freshness, and settles conflicts.</p>
+              {data.evidence.map((e) => (
+                <div key={e.id} className={cn("space-y-3 rounded-xl border p-4 transition-shadow", focus === e.id && "ring-2 ring-ring/40")}>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-semibold">{e.id}</span>
+                    <span className="flex-1 text-xs text-muted-foreground">{e.source} · {e.date}</span>
+                    <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", statusTone(e.status))}>{e.status}</span>
+                  </div>
+                  <p className="text-sm leading-relaxed">{e.text}</p>
+                  <div className="space-y-2">
+                    <Bar label="relevance" value={e.relevance / 3} />
+                    <Bar label="directness" value={e.directness / 3} />
+                    <Bar label="credibility" value={e.credibility} />
+                    <Bar label="P(supports)" value={e.p_support} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        )}
+
+        {data && tab === "Rounds" && (
+          data.rounds.length === 0 ? <p className="text-sm text-muted-foreground">No retrieval rounds.</p> : (
+            <ol className="space-y-4">
+              {data.rounds.map((r) => (
+                <li key={r.round} className="grid grid-cols-[24px_1fr] gap-3">
+                  <span className="flex size-6 items-center justify-center rounded-full border text-xs font-medium">{r.round}</span>
+                  <div className="text-sm">
+                    <p><span className="font-medium">{r.source}</span> <span className="text-muted-foreground">· new {r.new}</span></p>
+                    <p className="text-xs text-muted-foreground">
+                      {r.p_sufficient != null && <>P(sufficient) {f(r.p_sufficient)} · </>}{r.decision}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )
+        )}
+
+        {data && tab === "Compare" && (
+          data.comparisons.length === 0 ? <p className="text-sm text-muted-foreground">Pick “Engine vs B1” or “Engine vs B0” in the input to compare.</p> : (
+            <div className="space-y-3">
+              {[{ system: "Engine", result: data.result }, ...data.comparisons].map(({ system, result: r }) => (
+                <div key={system} className="space-y-2 rounded-xl border p-4">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium">{system}</span>
+                    <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", OUTCOME[r.action].tone)}>{OUTCOME[r.action].label}</span>
+                    <span className="ml-auto text-xs text-muted-foreground">{r.calls_used} calls · {f(r.latency_s, 1)}s</span>
+                  </div>
+                  <p className="text-sm leading-relaxed text-muted-foreground">{r.answer}</p>
+                </div>
+              ))}
+              <p className="text-xs text-muted-foreground">B1 is the engine without query-aware source ranking. B0 searches everything and checks nothing.</p>
+            </div>
+          )
+        )}
+
+        {data && tab === "Trace" && (
+          <div className="space-y-1.5">
+            <p className="pb-2 text-xs text-muted-foreground">Every decision is an event with an id and a parent.</p>
+            {data.trace.map((e) => {
+              const { seq, id, parent, type, ...rest } = e;
+              void seq;
+              return (
+                <details key={id} className={cn("rounded-lg border px-3 py-2", parent && "ml-5")}>
+                  <summary className="cursor-pointer text-xs">
+                    <span className="font-mono text-muted-foreground">{id}</span> <span className="font-medium">{type}</span>
+                  </summary>
+                  <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-muted-foreground">{JSON.stringify(rest, null, 2)}</pre>
+                </details>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+}

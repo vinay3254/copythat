@@ -475,9 +475,13 @@ python -m cse.pipeline "Why is login slow?" --budget 6
 # run evaluation: engine vs baseline
 python -m cse.eval --system all --budget 6
 
-# web UI (Mimir-style chat): answers with citation chips, a decision panel
+# web UI: clean chat with citation chips, a decisions panel
 # (source ranking, evidence scores, rounds, baseline comparison, trace), 👍/👎 feedback
-python -m cse.web            # http://127.0.0.1:8600
+python -m cse.web            # http://127.0.0.1:8600 (serves the prebuilt web/)
+
+# changing the UI: React + TypeScript + Tailwind 4 + shadcn layout in frontend/
+cd frontend && npm install && npm run dev    # dev server, proxies /api to :8600
+npm run build                                # rebuilds web/
 
 # alternative analysis UI
 streamlit run app.py

@@ -1,0 +1,69 @@
+// Types and calls for the Python server (cse/web.py).
+
+export type Action = "answered" | "answered_with_conflict" | "clarify" | "withheld";
+
+export interface Result {
+  question: string;
+  action: Action;
+  answer: string;
+  citations: string[];
+  explanation: string;
+  calls_used: number;
+  budget: number;
+  cost_usd: number;
+  latency_s: number;
+  trace_id: string;
+}
+
+export interface RankRow { source: string; p_useful: number; searched: boolean; skipped: boolean }
+export interface RoundRow { round: number; source: string; new: string; p_sufficient: number | null; p_underspecified: number | null; decision: string }
+export interface EvidenceRow {
+  id: string; source: string; date: string; relevance: number; directness: number; authority: number;
+  freshness: number; credibility: number; p_support: number | null; status: string; text: string;
+}
+export interface TraceEvent { seq: number; id: string; parent: string | null; type: string; [k: string]: unknown }
+
+export interface AskResponse {
+  result: Result;
+  ambiguity: number | null;
+  thresholds: { ambiguity: number; floor: number };
+  ranking: RankRow[];
+  rounds: RoundRow[];
+  evidence: EvidenceRow[];
+  history: { step: number; id: string; p_support: number }[];
+  conflicts: { a: string; b: string; contradiction_score: number }[];
+  fallbacks: number;
+  jev_disabled: boolean;
+  trace: TraceEvent[];
+  comparisons: { system: string; result: Result }[];
+}
+
+export interface Meta {
+  sources: { name: string; description: string }[];
+  examples: { title: string; question: string }[];
+  jev_model: string;
+  answer_model: string;
+  budget: number;
+  jev_disabled: boolean;
+  priors: { source: string; mean: number; n: number }[];
+}
+
+async function post<T>(url: string, body: unknown): Promise<T> {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data as T;
+}
+
+export const api = {
+  meta: async (): Promise<Meta> => (await fetch("/api/meta")).json(),
+  ask: (body: { question: string; budget: number; compare: string[]; adaptive: boolean }) => post<AskResponse>("/api/ask", body),
+  feedback: (trace_id: string, helpful: boolean) => post<{ ok: boolean; priors: Meta["priors"] }>("/api/feedback", { trace_id, helpful }),
+};
+
+export const OUTCOME: Record<Action, { label: string; tone: string }> = {
+  answered: { label: "Answered", tone: "text-ok bg-ok/10" },
+  answered_with_conflict: { label: "Sources disagree", tone: "text-info bg-info/10" },
+  clarify: { label: "Needs clarification", tone: "text-warn bg-warn/15" },
+  withheld: { label: "Not enough evidence", tone: "text-bad bg-bad/10" },
+};

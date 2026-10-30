@@ -1,108 +1,14 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Context Engine</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%23810100'/%3E%3Cpath d='M15.5 8.5l-2 5-5 2 2-5z' fill='%23EDEBDD'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css">
-</head>
-<body>
-<div class="app" id="app">
-  <aside class="sidebar" id="sidebar">
-    <div class="brand">
-      <span class="emblem sm" aria-hidden="true"></span>
-      <div>
-        <div class="brand-name">Context Engine</div>
-        <div class="brand-sub">where to look · what to trust</div>
-      </div>
-    </div>
-
-    <button class="btn-primary block" id="new-chat"><span class="i i-plus"></span>New chat</button>
-
-    <div class="side-section">
-      <div class="side-label">History</div>
-      <div id="history" class="history"></div>
-    </div>
-
-    <div class="side-section">
-      <div class="side-label">Sources</div>
-      <div id="sources" class="sources"></div>
-    </div>
-
-    <div class="side-section">
-      <div class="side-label">Settings</div>
-      <label class="setting">
-        <span>Retrieval budget <b id="budget-val">6</b> calls</span>
-        <input type="range" id="budget" min="0" max="10" value="6">
-      </label>
-      <label class="check"><input type="checkbox" id="cmp-b1" checked> Compare with B1 baseline</label>
-      <label class="check"><input type="checkbox" id="cmp-b0"> Compare with B0 (search everything)</label>
-      <label class="check"><input type="checkbox" id="adaptive"> Adaptive source priors</label>
-    </div>
-
-    <div class="side-footer">
-      <button class="icon-btn" id="theme" title="Toggle dark mode" aria-label="Toggle dark mode"><span class="i i-moon"></span></button>
-      <div class="models" id="models"></div>
-    </div>
-  </aside>
-
-  <main class="main">
-    <header class="header">
-      <button class="icon-btn mobile-only" id="menu" aria-label="Open menu"><span class="i i-menu"></span></button>
-      <div class="header-title" id="chat-title">New conversation</div>
-      <div class="status" id="status"><span class="dot"></span><span id="status-text">Decision layer: Jev</span></div>
-      <button class="icon-btn" id="panel-toggle" title="Decision panel" aria-label="Toggle decision panel"><span class="i i-panel"></span></button>
-    </header>
-
-    <section class="idle" id="idle">
-      <span class="emblem lg" aria-hidden="true"></span>
-      <p class="hello">Hello, there</p>
-      <h1 class="idle-title">Ask the team’s docs, chats, and tickets</h1>
-      <p class="idle-sub">The engine picks where to look, checks what to trust, and says so when it doesn’t know.</p>
-      <div class="input-card idle-input">
-        <textarea id="idle-q" rows="1" placeholder="Ask a question…" maxlength="500"></textarea>
-        <div class="input-tools">
-          <span class="hint">Enter to send · Shift+Enter for a new line</span>
-          <button class="send" id="idle-send" disabled aria-label="Send"><span class="i i-send"></span></button>
-        </div>
-      </div>
-      <div class="suggestions" id="suggestions"></div>
-    </section>
-
-    <section class="thread hidden" id="thread"></section>
-
-    <div class="composer hidden" id="composer">
-      <div class="input-card">
-        <textarea id="q" rows="1" placeholder="Ask a follow-up question…" maxlength="500"></textarea>
-        <div class="input-tools">
-          <span class="hint" id="composer-hint">Budget 6 · compare B1</span>
-          <button class="send" id="send" disabled aria-label="Send"><span class="i i-send"></span></button>
-        </div>
-      </div>
-    </div>
-  </main>
-
-  <aside class="panel" id="panel" aria-label="Decision panel">
-    <div class="panel-head">
-      <div>
-        <div class="panel-title">Decisions</div>
-        <div class="panel-sub" id="panel-sub">Ask a question to see how it was answered</div>
-      </div>
-      <button class="icon-btn" id="panel-close" aria-label="Close panel"><span class="i i-x"></span></button>
-    </div>
-    <nav class="tabs" id="tabs">
-      <button data-tab="overview" class="active">Overview</button>
-      <button data-tab="evidence">Evidence</button>
-      <button data-tab="rounds">Rounds</button>
-      <button data-tab="compare">Compare</button>
-      <button data-tab="trace">Trace</button>
-    </nav>
-    <div class="panel-body" id="panel-body">
-      <div class="empty">No answer selected yet.</div>
-    </div>
-  </aside>
-</div>
-<script src="app.js"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23171717'/%3E%3Cpath d='M15.5 8.5l-2 5-5 2 2-5z' fill='white'/%3E%3C/svg%3E" />
+    <title>Context Engine</title>
+    <script type="module" crossorigin src="/assets/index-AGUu8Hg-.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-7Wli_8SS.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
 </html>
