@@ -1,0 +1,138 @@
+"""Decision layer: the Decider protocol, the Jev client, and a fake for tests.
+
+Jev (typesafe/jev-1.13) is called on OpenRouter's decisions endpoint, never on
+chat completions. Question types:
+  noul   -> {"noul": p}                      probability the condition holds
+  choice -> {"choice": k, "probabilities"}   criteria: {option: description}
+  score  -> {"score": x, "probabilities"}    criteria: ordered list of levels
+"""
+
+from __future__ import annotations
+
+import time
+from typing import Any, Callable, Protocol
+
+import httpx
+
+from cse.config import Settings
+from cse.trace import Trace
+
+Questions = dict[str, dict[str, Any]]
+Answers = dict[str, dict[str, Any]]
+
+
+class Decider(Protocol):
+    cost_usd: float
+
+    def decide(
+        self, state: Any, questions: Questions, trace: Trace | None = None, purpose: str = ""
+    ) -> Answers: ...
+
+
+def noul(instructions: str, meta: dict | None = None) -> dict:
+    return {"type": "noul", "instructions": instructions, **({"meta": meta} if meta else {})}
+
+
+def choice(instructions: str, criteria: dict[str, str], meta: dict | None = None) -> dict:
+    q = {"type": "choice", "instructions": instructions, "criteria": criteria}
+    return {**q, **({"meta": meta} if meta else {})}
+
+
+def score(instructions: str, levels: list[str], meta: dict | None = None) -> dict:
+    q = {"type": "score", "instructions": instructions, "criteria": levels}
+    return {**q, **({"meta": meta} if meta else {})}
+
+
+def fallback_answer(question: dict) -> dict:
+    """Neutral answer used when the decision service fails."""
+    kind = question["type"]
+    if kind == "noul":
+        return {"type": "noul", "noul": 0.5}
+    if kind == "choice":
+        keys = list(question["criteria"])
+        return {
+            "type": "choice",
+            "choice": keys[0],
+            "probabilities": {k: 1 / len(keys) for k in keys},
+            "confidence": 0.0,
+        }
+    levels = question["criteria"]
+    return {
+        "type": "score",
+        "score": (len(levels) - 1) / 2,
+        "probabilities": {str(i): 1 / len(levels) for i in range(len(levels))},
+        "confidence": 0.0,
+    }
+
+
+def _log(trace: Trace | None, purpose: str, questions: Questions, answers: Answers, cost: float):
+    if trace is not None:
+        trace.add("jev", purpose=purpose, questions=list(questions), answers=answers, cost=cost)
+
+
+class JevClient:
+    def __init__(
+        self,
+        settings: Settings,
+        http: httpx.Client | None = None,
+        retries: int = 2,
+        backoff: float = 0.5,
+    ) -> None:
+        self.settings = settings
+        self.http = http or httpx.Client(timeout=30)
+        self.retries = retries
+        self.backoff = backoff
+        self.cost_usd = 0.0
+
+    def decide(
+        self, state: Any, questions: Questions, trace: Trace | None = None, purpose: str = ""
+    ) -> Answers:
+        body = {
+            "model": self.settings.jev_model,
+            "state": state,
+            "questions": {
+                name: {k: v for k, v in q.items() if k != "meta"} for name, q in questions.items()
+            },
+        }
+        headers = {"Authorization": f"Bearer {self.settings.api_key}"}
+        url = f"{self.settings.base_url}/alpha/decisions"
+        error = ""
+        for attempt in range(self.retries + 1):
+            try:
+                resp = self.http.post(url, json=body, headers=headers)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    answers = data["answers"]
+                    cost = float(data.get("usage", {}).get("cost", 0.0))
+                    self.cost_usd += cost
+                    _log(trace, purpose, questions, answers, cost)
+                    return answers
+                error = f"HTTP {resp.status_code}: {resp.text[:200]}"
+                if resp.status_code < 500 and resp.status_code != 429:
+                    break  # client error: retrying will not help
+            except (httpx.HTTPError, ValueError, KeyError) as exc:
+                error = repr(exc)
+            if attempt < self.retries:
+                time.sleep(self.backoff * (attempt + 1))
+        answers = {name: fallback_answer(q) for name, q in questions.items()}
+        if trace is not None:
+            trace.add("fallback", purpose=purpose, error=error, questions=list(questions))
+        _log(trace, purpose, questions, answers, 0.0)
+        return answers
+
+
+class FakeJev:
+    """Test double: `rules(name, question) -> answer`. Records every call."""
+
+    def __init__(self, rules: Callable[[str, dict], dict]) -> None:
+        self.rules = rules
+        self.calls: list[tuple[Any, Questions]] = []
+        self.cost_usd = 0.0
+
+    def decide(
+        self, state: Any, questions: Questions, trace: Trace | None = None, purpose: str = ""
+    ) -> Answers:
+        self.calls.append((state, questions))
+        answers = {name: self.rules(name, q) for name, q in questions.items()}
+        _log(trace, purpose, questions, answers, 0.0)
+        return answers
