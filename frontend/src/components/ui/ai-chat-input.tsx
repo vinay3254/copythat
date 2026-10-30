@@ -305,6 +305,7 @@ export interface PromptInputProps {
   expandedWidth?: number;
   initialModel?: string;
   initialEffort?: number;
+  disabled?: boolean;
 }
 
 export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
@@ -324,6 +325,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
       expandedWidth = 480,
       initialModel,
       initialEffort = 1,
+      disabled = false,
     },
     ref
   ) => {
@@ -584,7 +586,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
     };
 
     const handleSubmit = () => {
-      if (value.trim() === "" && !hasAttachments) return;
+      if (disabled || (value.trim() === "" && !hasAttachments)) return;
       setIsSmoothResize(false);
       onSubmit?.(value, { model: selectedModel, effort: efforts[effortIndex], attachments: attachments.map((a) => a.file) });
       handleValueChange("");
@@ -766,7 +768,8 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
               }}
               placeholder={placeholder}
               aria-label="Prompt"
-              disabled={isRecording}
+              tabIndex={expanded ? 0 : -1}
+              disabled={isRecording || disabled}
               style={{
                 transition: isSmoothResize
                   ? "height 0.15s ease-out"
@@ -803,12 +806,15 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                 !expanded ? "opacity-100 scale-100 translate-y-0" : "opacity-0 scale-105 translate-y-1 pointer-events-none"
               )}
               aria-label="Open prompt input"
+              disabled={disabled}
+              tabIndex={expanded ? -1 : 0}
             >
               {placeholder}
             </button>
 
             {/* Bottom Actions Wrapper - Hides when recording to make space for visualizer */}
             <div
+              inert={!expanded || isRecording}
               className={cn(
                 "absolute bottom-2 left-3 right-12 z-[10] flex items-center gap-0 transition-all duration-300 ease-[cubic-bezier(0.175,0.885,0.32,1.275)]",
                 expanded && !isRecording ? "opacity-100 blur-0 translate-y-0 pointer-events-auto" : "opacity-0 blur-sm translate-y-2 pointer-events-none"
@@ -827,6 +833,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                     isModelSelectOpen ? "bg-accent/60 text-foreground" : ""
                   )}
                   aria-label={`Select mode. Current: ${selectedModel}`}
+                  aria-expanded={isModelSelectOpen}
                 >
                   <ModelIcon model={selectedModel} className="size-3.5 opacity-70 group-hover:opacity-100 transition-opacity" />
                   <span className="text-xs font-semibold select-none transition-colors">
@@ -841,6 +848,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                       ...prev, opacity: 0, transform: prev.transform.replace("scale(1)", "scale(0.95)"), transition: "opacity 0.2s ease-in, transform 0.2s ease-out",
                     }));
                   }}
+                  inert={!isModelSelectOpen}
                   className={cn(
                     "absolute bottom-full left-0 mb-2.5 z-50 w-44 rounded-2xl border border-border bg-card/95 p-1 shadow-xl backdrop-blur-md flex flex-col gap-0.5 transition-all duration-400 cursor-default",
                     isModelSelectOpen
@@ -913,6 +921,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
               type="button"
               onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
               onClick={onActionButtonClick}
+              disabled={disabled}
               aria-label={showArrow ? "Send prompt" : showStop ? "Stop recording" : "Use voice input"}
               style={{ borderRadius: 9999 }}
               className="absolute right-2 bottom-2 z-[10] flex h-8 w-8 items-center justify-center bg-primary text-primary-foreground transition-all duration-300 hover:opacity-90 outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-default"

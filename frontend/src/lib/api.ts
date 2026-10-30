@@ -56,7 +56,11 @@ async function post<T>(url: string, body: unknown): Promise<T> {
 }
 
 export const api = {
-  meta: async (): Promise<Meta> => (await fetch("/api/meta")).json(),
+  meta: async (): Promise<Meta> => {
+    const response = await fetch("/api/meta");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
+  },
   ask: (body: { question: string; budget: number; compare: string[]; adaptive: boolean }) => post<AskResponse>("/api/ask", body),
   feedback: (trace_id: string, helpful: boolean) => post<{ ok: boolean; priors: Meta["priors"] }>("/api/feedback", { trace_id, helpful }),
 };
