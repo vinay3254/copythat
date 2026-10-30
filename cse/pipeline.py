@@ -49,6 +49,12 @@ def claim_fact_query(question):
     return question
 
 
+def is_refusal(text: str) -> bool:
+    """The answer writer refused (it was told to reply exactly "insufficient evidence").
+    An answer that merely mentions the phrase, e.g. quoting a requirement, is not a refusal."""
+    return text.strip().lower().startswith("insufficient evidence")
+
+
 class Engine:
     def __init__(
         self,
@@ -338,7 +344,7 @@ class Engine:
             return finish("withheld", f"Answer generation failed ({error[:80]}); evidence was found: "
                           + ", ".join(e.record.id for e in usable) + ".",
                           explanation=self._explain(probs, searched, []))
-        if not cites or "insufficient evidence" in text.lower():
+        if not cites or is_refusal(text):
             return finish("withheld", "The available evidence does not support an answer.",
                           explanation=self._explain(probs, searched, []))
         return finish(action, text, cites, self._explain(probs, searched, cites))
