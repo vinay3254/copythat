@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 import altair as alt
 import pandas as pd
@@ -38,16 +39,18 @@ def components():
     return s, connector, default_decider(s), LLMClient(s), combiner
 
 
-settings, connector, decider, llm, combiner = components()
+settings, connector, decider, llm, combiner = components()  # decider: sidebar status only
 
 
 def run_system(name: str, question: str, budget: int):
+    # fresh clients per system so parallel runs keep separate cost and fallback counts
+    d, l = default_decider(settings), LLMClient(settings)
     if name == "Engine":
-        system = Engine(connector, decider, llm, combiner, settings)
+        system = Engine(connector, d, l, combiner, settings)
     elif name == "B1 baseline (no source ranking)":
-        system = make_b1(connector, decider, llm, combiner, settings)
+        system = make_b1(connector, d, l, combiner, settings)
     else:
-        system = NaiveBaseline(connector, llm, settings)
+        system = NaiveBaseline(connector, l, settings)
     return system.run(question, budget)
 
 
@@ -82,8 +85,11 @@ go = st.button("Run", type="primary", disabled=not question)
 
 if go and question:
     with st.spinner("Selecting sources and scoring evidence…"):
-        result, trace = run_system("Engine", question, budget)
-        others = {name: run_system(name, question, budget) for name in compare}
+        names = ["Engine", *compare]
+        with ThreadPoolExecutor(max_workers=len(names)) as pool:
+            runs = dict(zip(names, pool.map(lambda n: run_system(n, question, budget), names)))
+        result, trace = runs.pop("Engine")
+        others = runs
     st.session_state["last"] = (question, result, trace, others)
 
 if "last" in st.session_state:
@@ -99,11 +105,12 @@ if "last" in st.session_state:
     st.caption(result.explanation)
 
     switches = len(trace.of_type("decider_switch"))
-    c1, c2, c3, c4 = st.columns(4)
+    c1, c2, c3, c4, c5 = st.columns(5)
     c1.metric("Retrieval calls", f"{result.calls_used} / {result.budget}")
     c2.metric("Cost", f"${result.cost_usd:.5f}")
-    c3.metric("Citations", len(result.citations))
-    c4.metric("Fallback decisions", switches)
+    c3.metric("Latency", f"{result.latency_s:.1f}s")
+    c4.metric("Citations", len(result.citations))
+    c5.metric("Fallback decisions", switches)
 
     if result.citations:
         with st.expander("Cited evidence", expanded=True):
@@ -172,10 +179,10 @@ if "last" in st.session_state:
             st.info("Pick a baseline in the sidebar to compare.")
         else:
             table = [{"system": "Engine", "outcome": outcome_style(result.action)[0], "calls": result.calls_used,
-                      "citations": ", ".join(result.citations), "answer": result.answer}]
+                      "latency s": result.latency_s, "citations": ", ".join(result.citations), "answer": result.answer}]
             for name, (res, _) in others.items():
                 table.append({"system": name, "outcome": outcome_style(res.action)[0], "calls": res.calls_used,
-                              "citations": ", ".join(res.citations), "answer": res.answer})
+                              "latency s": res.latency_s, "citations": ", ".join(res.citations), "answer": res.answer})
             st.dataframe(pd.DataFrame(table), hide_index=True, use_container_width=True,
                          column_config={"answer": st.column_config.TextColumn("answer", width="large")})
             st.caption("Same question, same budget. B1 is the engine with only query-aware source ranking removed.")

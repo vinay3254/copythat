@@ -52,3 +52,8 @@ def test_calibration_report_covers_every_probability(tmp_path):
 def test_results_report_fallback_column(tmp_path):
     _run(tmp_path)
     assert "Fallback decisions" in (tmp_path / "results.md").read_text()
+
+
+def test_results_report_latency_column(tmp_path):
+    _run(tmp_path)
+    assert "Avg latency s" in (tmp_path / "results.md").read_text()

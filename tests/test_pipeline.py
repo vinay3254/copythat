@@ -196,3 +196,8 @@ def test_stops_when_confirming_source_has_nothing_new():
         "What is the current login session timeout?", budget=6)
     assert res.action == "answered"
     assert res.calls_used == 2  # tickets, then one empty confirmation; not the whole budget
+
+
+def test_result_records_latency():
+    res, _ = engine(make_jev()).run("What is the current login session timeout?", budget=6)
+    assert res.latency_s >= 0.0

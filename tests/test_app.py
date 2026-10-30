@@ -25,4 +25,4 @@ def test_app_renders_and_answers(monkeypatch):
     next(b for b in at.button if b.label == "Run").click().run()
     assert not at.exception
     labels = [m.label for m in at.metric]
-    assert "Retrieval calls" in labels and "Fallback decisions" in labels
+    assert {"Retrieval calls", "Latency", "Fallback decisions"} <= set(labels)

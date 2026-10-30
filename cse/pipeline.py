@@ -4,6 +4,7 @@ clarify, or withhold (R1-R6). See README sections 3 and 5.
 
 from __future__ import annotations
 
+import time
 from datetime import date
 
 from cse.calibrate import Combiner
@@ -89,6 +90,7 @@ class Engine:
         trace = Trace(question, self.name)
         conn = BudgetedConnector(self.connector, budget, s.budget_unit, s.token_limit, trace)
         cost0 = self.jev.cost_usd + self.llm.cost_usd
+        t0 = time.perf_counter()
         sources = conn.sources()
         by_name = {src.name: src for src in sources}
 
@@ -103,6 +105,7 @@ class Engine:
                 calls_used=conn.calls,
                 budget=budget,
                 cost_usd=round(self.jev.cost_usd + self.llm.cost_usd - cost0, 8),
+                latency_s=round(time.perf_counter() - t0, 3),
                 trace_id=trace.id,
             )
             trace.add("result", **result.model_dump(exclude={"question"}))

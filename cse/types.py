@@ -83,4 +83,5 @@ class Result(BaseModel):
     calls_used: int = 0
     budget: int = 0
     cost_usd: float = 0.0
+    latency_s: float = 0.0
     trace_id: str | None = None

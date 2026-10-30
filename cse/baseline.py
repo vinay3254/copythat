@@ -7,6 +7,7 @@ everything else identical, so engine vs B1 isolates source prioritization.
 
 from __future__ import annotations
 
+import time
 from datetime import date
 
 from cse.calibrate import Combiner
@@ -34,6 +35,7 @@ class NaiveBaseline:
         trace = Trace(question, "B0")
         conn = BudgetedConnector(self.connector, budget, s.budget_unit, s.token_limit, trace)
         cost0 = self.llm.cost_usd
+        t0 = time.perf_counter()
         order = sorted(conn.sources(), key=lambda src: src.name)
         seen: dict[str, Evidence] = {}
         pass_n = 0
@@ -61,6 +63,7 @@ class NaiveBaseline:
             calls_used=conn.calls,
             budget=budget,
             cost_usd=round(self.llm.cost_usd - cost0, 8),
+            latency_s=round(time.perf_counter() - t0, 3),
             trace_id=trace.id,
         )
         trace.add("result", **result.model_dump(exclude={"question"}))
