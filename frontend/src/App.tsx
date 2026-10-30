@@ -30,6 +30,8 @@ import {
   ThumbsUp,
   Ticket,
   X,
+  Paperclip,
+  X as XIcon,
 } from "lucide-react";
 import { PromptInput } from "@/components/ui/ai-chat-input";
 import { DetailsPanel } from "@/components/DetailsPanel";
@@ -167,6 +169,26 @@ export default function App() {
     } catch {
       /* storage unavailable */
     }
+  }
+  const [uploads, setUploads] = useState<{ name: string; chunks: number }[]>([]);
+  const [uploadNote, setUploadNote] = useState<string | null>(null);
+  useEffect(() => { api.uploads().then(setUploads).catch(() => {}); }, []);
+  async function onUpload(files: FileList | null) {
+    if (!files?.length) return;
+    for (const file of Array.from(files)) {
+      try {
+        const out = await api.upload(file);
+        setUploads(out.files);
+        setUploadNote(`Added ${file.name} (${out.chunks} parts). Ask about it now.`);
+        api.meta(dataset).then(setMeta).catch(() => {});
+      } catch (e) {
+        setUploadNote(`Could not add ${file.name}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+  }
+  async function removeUpload(name: string) {
+    setUploads(await api.deleteUpload(name));
+    api.meta(dataset).then(setMeta).catch(() => {});
   }
   const [dataset, setDataset] = useState(() => {
     try { return localStorage.getItem('cse.dataset') || 'company'; } catch { return 'company'; }
@@ -550,6 +572,12 @@ export default function App() {
                   {(meta?.datasets || [{id:'company',label:'Company'}, {id:'kafka',label:'Apache Kafka (real)'}]).map(d => <option key={d.id} value={d.id}>{d.label}</option>)}
                 </select>
                 <span className="text-xs text-muted-foreground">{meta?.record_count?.toLocaleString()} records</span>
+                <label className="upload-button" title="Upload documents (PDF, Word, text, Markdown, CSV, JSON)">
+                  <Paperclip size={13} />
+                  {uploads.length ? `${uploads.length} doc${uploads.length > 1 ? "s" : ""}` : "Upload"}
+                  <input type="file" multiple hidden accept=".pdf,.docx,.txt,.md,.csv,.json,.log"
+                    onChange={(e) => { onUpload(e.target.files); e.target.value = ""; }} />
+                </label>
               <div className="header-actions">
                 <span className="session-usage" aria-label="Session usage" data-tokens={session.tokens} title="Conversation total; New chat resets it">
                   {session.tokens.toLocaleString("en-US")} tokens · {formatCost(session.cost)}
@@ -589,6 +617,17 @@ export default function App() {
                 </button>
               </div>
             </header>
+            {(uploads.length > 0 || uploadNote) && (
+              <div className="upload-strip" aria-live="polite">
+                {uploads.map((u) => (
+                  <span key={u.name} className="upload-chip">
+                    <Paperclip size={11} />{u.name}
+                    <button aria-label={`Remove ${u.name}`} onClick={() => removeUpload(u.name)}><XIcon size={11} /></button>
+                  </span>
+                ))}
+                {uploadNote && <span className="upload-note">{uploadNote}</span>}
+              </div>
+            )}
             {empty ? (
               <main id="main-content" className="welcome-view">
                 <div className="welcome-content">

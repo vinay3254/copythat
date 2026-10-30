@@ -33,6 +33,7 @@ from cse.sql_agent import SQLAgent
 from cse.long_context import LongContext
 from dataclasses import replace
 from urllib.parse import parse_qs, urlsplit
+from cse.uploads import MAX_BYTES, UploadStore, UploadsConnector
 from cse.ui_data import evidence_rows, ranking_rows, round_rows, support_history
 
 EXAMPLES = [
@@ -46,6 +47,17 @@ EXAMPLES = [
 MAX_QUESTION = 4000  # long multi-part research questions are allowed
 
 
+_STORES: dict = {}
+
+
+def _upload_store(settings) -> UploadStore:
+    """One upload store per report directory, shared by every dataset."""
+    path = Path(settings.report_dir) / "uploads.db"
+    if path not in _STORES:
+        _STORES[path] = UploadStore(path)
+    return _STORES[path]
+
+
 class WebApp:
     def __init__(
         self,
@@ -57,7 +69,8 @@ class WebApp:
         today: date | None = None,
     ) -> None:
         self.settings = settings
-        self.connector = connector
+        self.uploads = _upload_store(settings)
+        self.connector = UploadsConnector(connector, self.uploads)
         self.combiner = combiner
         self.make_decider = make_decider
         self.make_llm = make_llm
@@ -242,6 +255,8 @@ def make_handler(app: WebApp, static_dir: Path):
 
         def do_GET(self):
             path = self.path.split("?", 1)[0]
+            if path == "/api/uploads":
+                return self._json(200, {"files": app.uploads.files()})
             if path == "/api/meta":
                 try:
                     dataset = parse_qs(urlsplit(self.path).query).get('dataset', [None])[0]
@@ -269,6 +284,16 @@ def make_handler(app: WebApp, static_dir: Path):
             self.wfile.write(data)
 
         def do_POST(self):
+            if self.path.split("?", 1)[0] == "/api/upload":
+                name = parse_qs(urlsplit(self.path).query).get("name", [""])[0]
+                length = int(self.headers.get("Content-Length") or 0)
+                if not name or length <= 0 or length > MAX_BYTES:
+                    return self._json(400, {"error": "send a file (up to 20 MB) with ?name=<filename>"})
+                try:
+                    chunks = app.uploads.add(name, self.rfile.read(length))
+                except ValueError as exc:
+                    return self._json(400, {"error": str(exc)})
+                return self._json(200, {"name": Path(name).name, "chunks": chunks, "files": app.uploads.files()})
             try:
                 body = self._body()
             except (ValueError, json.JSONDecodeError):
@@ -321,6 +346,9 @@ def make_handler(app: WebApp, static_dir: Path):
                     return self._json(200, request_app.ask(question, body.get("budget"), compare, bool(body.get("adaptive")), mode=mode))
                 except Exception as exc:  # report, don't crash the server mid-demo
                     return self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            if self.path == "/api/uploads/delete":
+                app.uploads.delete(str(body.get("name", "")))
+                return self._json(200, {"files": app.uploads.files()})
             if self.path == "/api/feedback":
                 try:
                     return self._json(200, app.feedback(str(body.get("trace_id", "")), bool(body.get("helpful"))))

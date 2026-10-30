@@ -108,6 +108,8 @@ export interface Meta {
   priors: { source: string; mean: number; n: number }[];
 }
 
+export interface UploadedFile { name: string; chunks: number; added: string }
+
 async function post<T>(url: string, body: unknown): Promise<T> {
   const res = await fetch(url, {
     method: "POST",
@@ -127,6 +129,15 @@ export const api = {
   },
   ask: (body: { question: string; budget: number; mode: Mode; dataset?: string }) =>
     post<AskResponse | CompareResponse>("/api/ask", body),
+  uploads: async (): Promise<UploadedFile[]> => (await (await fetch("/api/uploads")).json()).files,
+  upload: async (file: File): Promise<{ chunks: number; files: UploadedFile[] }> => {
+    const res = await fetch("/api/upload?name=" + encodeURIComponent(file.name), { method: "POST", body: file });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  },
+  deleteUpload: async (name: string): Promise<UploadedFile[]> =>
+    (await post<{ files: UploadedFile[] }>("/api/uploads/delete", { name })).files,
   feedback: (trace_id: string, helpful: boolean) =>
     post<{ ok: boolean; priors: Meta["priors"] }>("/api/feedback", {
       trace_id,

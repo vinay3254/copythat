@@ -1326,3 +1326,14 @@
   .mode-switch { max-width: 100%; overflow-x: auto; }
   .mode-switch button { white-space: nowrap; font-size: 11px; padding-inline: 8px; }
 }
+
+/* document uploads */
+.upload-button { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 5px 10px; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--muted-foreground); cursor: pointer; transition: background .15s, color .15s; }
+.upload-button:hover { background: var(--accent); color: var(--foreground); }
+.upload-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 24px 0; }
+.upload-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 3px 4px 3px 9px; border-radius: 999px;
+  background: var(--muted); color: var(--foreground); }
+.upload-chip button { display: inline-flex; padding: 3px; border-radius: 999px; color: var(--muted-foreground); }
+.upload-chip button:hover { background: var(--accent); color: var(--foreground); }
+.upload-note { font-size: 12px; color: var(--muted-foreground); }

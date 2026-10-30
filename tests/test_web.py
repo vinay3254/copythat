@@ -165,3 +165,23 @@ def test_accepts_long_research_question(server):
     q = "Do a complete history audit of the producer config acks. " * 12  # ~700 characters
     out = _post(server + "/api/ask", {"question": q, "budget": 2})
     assert "result" in out
+
+
+def test_upload_list_ask_delete(server):
+    req = urllib.request.Request(server + "/api/upload?name=policy.txt", data=b"The refund window is 45 days for enterprise plans.",
+                                 headers={"Content-Type": "application/octet-stream"})
+    up = json.loads(urllib.request.urlopen(req).read())
+    assert up["chunks"] == 1 and up["files"][0]["name"] == "policy.txt"
+    _, body = _get(server + "/api/uploads")
+    assert json.loads(body)["files"]
+    _, meta = _get(server + "/api/meta")
+    assert "uploads" in {s["name"] for s in json.loads(meta)["sources"]}
+    out = _post(server + "/api/uploads/delete", {"name": "policy.txt"})
+    assert out["files"] == []
+
+
+def test_upload_rejects_bad_type(server):
+    req = urllib.request.Request(server + "/api/upload?name=x.exe", data=b"MZ", headers={"Content-Type": "application/octet-stream"})
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(req)
+    assert e.value.code == 400
