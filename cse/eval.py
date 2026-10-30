@@ -16,6 +16,8 @@ from cse.adaptive import SourcePriors
 from cse.calibrate import Combiner, brier, ece, reliability_plot
 from cse.config import Settings
 from cse.connectors.mock import MockConnector
+from cse.connectors import load_connector
+from cse.sql_agent import SQLAgent
 from cse.jev import Decider, default_decider, noul
 from cse.pipeline import Engine
 from cse.trace import Trace
@@ -67,6 +69,7 @@ def build_systems(
     combiner = combiner or Combiner()
     wanted = SYSTEM_ORDER if "all" in names else names
     make: dict[str, Callable[[], Any]] = {
+        "llm-sql": lambda: SQLAgent(connector, llm, settings),
         "B0": lambda: NaiveBaseline(connector, llm, settings),
         "B1": lambda: make_b1(connector, jev, llm, combiner, settings, today),
         "engine-heuristic": lambda: Engine(connector, heuristic, llm, combiner, settings, today, name="engine-heuristic"),
@@ -79,10 +82,10 @@ def build_systems(
 
 def gold_learner(priors: SourcePriors, connector) -> Callable[[dict, Result, Trace], None]:
     """Online learning from practice labels: a searched source was useful if it holds gold evidence."""
-    source_of = {rid: r.source for rid, r in getattr(connector, "records", {}).items()}
+    records = getattr(connector, "records", {})
 
     def learn(question: dict, result: Result, trace: Trace) -> None:
-        gold_sources = {source_of.get(g) for g in question["gold_evidence"]}
+        gold_sources = {(records[g].source if g in records else None) for g in question["gold_evidence"]}
         for source in dict.fromkeys(e["source"] for e in trace.of_type("retrieve")):
             priors.update(source, source in gold_sources)
 
@@ -96,13 +99,19 @@ def evaluate(
     rows = []
     for q in questions:
         result, trace = run(q["question"], budget)
+        if trace.of_type("llm_error") or any("HTTP 402" in e.get("error", "") for e in trace.of_type("fallback")):
+            raise RuntimeError("Evaluation stopped: answer service unavailable or API credits exhausted; no new metrics written")
         if learn is not None:
             learn(q, result, trace)
+        correct = answer_correct(result, q, judge)
+        primary = getattr(judge, "primary", judge)
+        if getattr(primary, "disabled", False) or getattr(primary, "last_failed", False):
+            raise RuntimeError("Evaluation stopped: judge service unavailable; no new metrics written")
         rows.append({
             "question": q,
             "result": result,
             "trace": trace,
-            "correct": answer_correct(result, q, judge),
+            "correct": correct,
             "action_ok": action_correct(result, q["expected_action"]),
         })
     n = len(rows) or 1
@@ -138,7 +147,7 @@ def _last(trace: Trace, kind: str) -> dict | None:
 
 def calibration_pairs(rows: list[dict], connector) -> dict[str, tuple[list[float], list[int]]]:
     """(probabilities, labels) for every probability the engine reports."""
-    source_of = {rid: r.source for rid, r in getattr(connector, "records", {}).items()}
+    records = getattr(connector, "records", {})
     out: dict[str, tuple[list[float], list[int]]] = {
         k: ([], []) for k in ("p_useful", "p_ambiguous", "p_support", "p_sufficient", "p_underspecified")
     }
@@ -150,7 +159,7 @@ def calibration_pairs(rows: list[dict], connector) -> dict[str, tuple[list[float
     for row in rows:
         q, t = row["question"], row["trace"]
         gold = set(q["gold_evidence"])
-        gold_sources = {source_of.get(g) for g in gold}
+        gold_sources = {(records[g].source if g in records else None) for g in gold}
         rank = _last(t, "rank")
         if rank:
             for s in rank["sources"]:
@@ -271,7 +280,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--budget", type=int, default=None)
     ap.add_argument("--budget-unit", choices=["calls", "tokens", "both"], default=None)
     ap.add_argument("--token-limit", type=int, default=None)
-    ap.add_argument("--data", type=Path, default=Path("data/mock"))
+    ap.add_argument("--data", type=Path, default=None)
     ap.add_argument("--fit", action="store_true", help="fit the combiner with 5-fold CV first")
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args(argv)
@@ -286,7 +295,8 @@ def main(argv: list[str] | None = None) -> None:
         s.token_limit = args.token_limit
     budget = args.budget if args.budget is not None else s.budget
     out = args.out or s.report_dir
-    connector = MockConnector(args.data)
+    args.data = args.data or Path("data") / s.dataset
+    connector = load_connector(s, args.data)
     questions = json.loads((args.data / "questions.json").read_text())
     jev, llm = default_decider(s), LLMClient(s)
     names = ["B1" if n.lower() == "b1" else "B0" if n.lower() == "b0" else n for n in args.system]
@@ -305,6 +315,14 @@ def main(argv: list[str] | None = None) -> None:
 
     priors = SourcePriors()
     systems = build_systems(names, connector, jev, HeuristicDecider(), llm, s, combiner=combiner, priors=priors)
+    def checked(run):
+        def invoke(question, budget):
+            result, trace = run(question, budget)
+            if llm.last_error:
+                raise RuntimeError("Evaluation stopped: answer service failed; no new metrics written")
+            return result, trace
+        return invoke
+    systems = {name: checked(run) for name, run in systems.items()}
     learners = {"engine-adaptive": gold_learner(priors, connector)}
     summaries = run_all(systems, questions, budget, jev, out, connector, cv, learners)
     priors.save(out / "priors_after_eval.json")

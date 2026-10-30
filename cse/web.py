@@ -27,6 +27,7 @@ from cse.baseline import NaiveBaseline, make_b1
 from cse.calibrate import Combiner
 from cse.config import Settings
 from cse.pipeline import Engine
+from cse.sql_agent import SQLAgent
 from cse.ui_data import evidence_rows, ranking_rows, round_rows, support_history
 
 EXAMPLES = [
@@ -60,13 +61,21 @@ class WebApp:
         self.priors = SourcePriors.load(self.priors_path)
         self.runs: dict[str, dict] = {}  # trace_id -> sources searched and cited, for feedback
         self.jev_disabled = False
+        data_dir = getattr(connector, "data_dir", Path("data/mock"))
+        question_file = data_dir / "questions.json"
+        questions = json.loads(question_file.read_text()) if question_file.exists() else []
+        self.gold = {q["question"]: q for q in questions}
+        self.examples = ([{"title": title, "question": q["question"]} for title, q in zip(
+            ["Outdated doc", "Duplicate name", "Renamed project", "Chat guess", "Current role", "Not in the data"], questions[:6])]
+            if hasattr(connector, "path") else EXAMPLES)
 
     # ---- API ----------------------------------------------------------
 
     def meta(self) -> dict:
         return {
             "sources": [s.model_dump() for s in self.connector.sources()],
-            "examples": EXAMPLES,
+            "examples": self.examples,
+            "dataset": self.settings.dataset,
             "jev_model": self.settings.jev_model,
             "answer_model": self.settings.answer_model,
             "budget": self.settings.budget,
@@ -82,6 +91,10 @@ class WebApp:
 
     def _system(self, name: str, adaptive: bool):
         decider, llm = self.make_decider(), self.make_llm()
+        if name == "llm_sql":
+            if not hasattr(self.connector, "connect"):
+                raise ValueError("Standard LLM requires the company dataset")
+            return SQLAgent(self.connector, llm, self.settings), decider
         if name == "engine":
             return Engine(self.connector, decider, llm, self.combiner, self.settings, self.today,
                           priors=self.priors if adaptive else None), decider
@@ -89,8 +102,12 @@ class WebApp:
             return make_b1(self.connector, decider, llm, self.combiner, self.settings, self.today), decider
         return NaiveBaseline(self.connector, llm, self.settings), decider
 
-    def ask(self, question: str, budget: int | None, compare: list[str], adaptive: bool) -> dict:
-        names = ["engine"] + [c for c in compare if c in ("B1", "B0")]
+    def ask(self, question: str, budget: int | None = None, compare: list[str] | None = None, adaptive: bool = False, mode: str = "engine") -> dict:
+        if mode not in ("engine", "llm_sql", "compare"):
+            raise ValueError("Invalid mode")
+        names = ["engine", "llm_sql"] if mode == "compare" else [mode]
+        if mode == "engine":
+            names += list(dict.fromkeys(c for c in (compare or []) if c in ("B1", "B0")))
         budget = self.settings.budget if budget is None else max(0, min(int(budget), 20))
 
         def run(name: str):
@@ -101,14 +118,24 @@ class WebApp:
 
         with ThreadPoolExecutor(max_workers=len(names)) as pool:
             runs = dict(zip(names, pool.map(run, names)))
-        result, trace, disabled = runs.pop("engine")
-        self.jev_disabled = disabled
+        if mode == "compare":
+            return {n: self._response(n, *runs[n]) for n in names}
+        response = self._response(mode, *runs.pop(mode))
+        response["comparisons"] = [{"system": n, "result": r.model_dump()} for n, (r, _, _) in runs.items()]
+        return response
+
+    def _response(self, mode, result, trace, disabled):
+        if mode == "engine":
+            self.jev_disabled = disabled
         records = getattr(self.connector, "records", {})
         searched = list(dict.fromkeys(e["source"] for e in trace.of_type("retrieve")))
         cited_sources = [records[c].source for c in result.citations if c in records]
         self.runs[trace.id] = {"searched": searched, "cited_sources": cited_sources}
         amb = trace.of_type("ambiguity")
-        return {
+        response = {
+            "mode": mode,
+            "sql": [{k: e[k] for k in ("query", "rows", "error", "ms")} for e in trace.of_type("sql")],
+            "rows_read": sum(len(e.get("rows", e.get("returned", []))) for e in trace.of_type("sql") + trace.of_type("retrieve")),
             "result": result.model_dump(),
             "ambiguity": amb[0]["p_ambiguous"] if amb else None,
             "thresholds": {"ambiguity": self.settings.ambiguity_threshold, "floor": self.settings.source_floor},
@@ -121,8 +148,14 @@ class WebApp:
             "jev_disabled": disabled,
             "records": {c: records[c].model_dump(mode="json") for c in result.citations if c in records},
             "trace": [{k: v for k, v in e.items() if k != "ts"} for e in trace.events],
-            "comparisons": [{"system": n, "result": r.model_dump()} for n, (r, _, _) in runs.items()],
+            "comparisons": [],
         }
+        gold = self.gold.get(result.question)
+        if gold:
+            expected = set(gold["gold_evidence"])
+            response["gold"] = {"expected_action": gold["expected_action"], "answer": gold["answer"],
+                                "correct_citations": set(result.citations) == expected}
+        return response
 
     def feedback(self, trace_id: str, helpful: bool) -> dict:
         run = self.runs.get(trace_id)
@@ -190,9 +223,14 @@ def make_handler(app: WebApp, static_dir: Path):
                 question = str(body.get("question", "")).strip()
                 if not question or len(question) > MAX_QUESTION:
                     return self._json(400, {"error": f"question must be 1-{MAX_QUESTION} characters"})
+                mode = body.get("mode", "engine")
+                if mode not in ("engine", "llm_sql", "compare"):
+                    return self._json(400, {"error": "mode must be engine, llm_sql, or compare"})
+                if mode in ("llm_sql", "compare") and not hasattr(app.connector, "connect"):
+                    return self._json(400, {"error": "Standard LLM requires the company dataset"})
                 compare = [str(c) for c in body.get("compare", [])][:2]
                 try:
-                    return self._json(200, app.ask(question, body.get("budget"), compare, bool(body.get("adaptive"))))
+                    return self._json(200, app.ask(question, body.get("budget"), compare, bool(body.get("adaptive")), mode=mode))
                 except Exception as exc:  # report, don't crash the server mid-demo
                     return self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
             if self.path == "/api/feedback":
@@ -206,7 +244,7 @@ def make_handler(app: WebApp, static_dir: Path):
 
 
 def main(argv: list[str] | None = None) -> None:
-    from cse.connectors.mock import MockConnector
+    from cse.connectors import load_connector
     from cse.jev import default_decider
     from cse.llm import LLMClient
 
@@ -217,7 +255,7 @@ def main(argv: list[str] | None = None) -> None:
     s = Settings()
     path = s.report_dir / "combiner.json"
     combiner = Combiner.load(path) if path.exists() else Combiner()
-    app = WebApp(s, MockConnector(), combiner, make_decider=lambda: default_decider(s), make_llm=lambda: LLMClient(s))
+    app = WebApp(s, load_connector(s), combiner, make_decider=lambda: default_decider(s), make_llm=lambda: LLMClient(s))
     static = Path(__file__).resolve().parents[1] / "web"
     httpd = ThreadingHTTPServer((args.host, args.port), make_handler(app, static))
     print(f"Context Selection Engine UI: http://{args.host}:{args.port}")

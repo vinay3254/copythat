@@ -72,3 +72,41 @@ def test_adaptive_system_learns_online(tmp_path):
     judge = FakeJev(lambda n, q: {"type": "noul", "noul": 0.9})
     evaluate(systems["engine-adaptive"], questions, 6, judge, learn=gold_learner(priors, MockConnector()))
     assert sum(priors.observations(src) for src in ("docs", "tickets", "conversations")) > 0
+
+
+def test_sql_system_uses_company_connector(tmp_path):
+    from cse.connectors import load_connector
+    from tests.test_sql_agent import Chat
+    c = load_connector(Settings(), Path('data/company'))
+    systems = build_systems(['llm-sql'], c, make_jev(), HeuristicDecider(),
+                            Chat('SQL: SELECT pid,name FROM people WHERE id=1', 'ANSWER: Priya [P-0001]'),
+                            Settings(trace_dir=tmp_path))
+    result, _ = systems['llm-sql']('Who?', 2)
+    assert result.citations == ['P-0001']
+
+
+def test_evaluation_refuses_service_failures(tmp_path):
+    import pytest
+    from cse.trace import Trace
+    def broken(question, budget):
+        t = Trace(question)
+        t.add('llm_error', error='service unavailable')
+        return Result(question=question, action='withheld', answer='failed'), t
+    questions = [{'id': '1', 'question': 'q', 'answer': 'a', 'gold_evidence': [], 'expected_action': 'answered', 'query_type': 'fact'}]
+    judge = FakeJev(lambda n, q: {'type': 'noul', 'noul': .9})
+    with pytest.raises(RuntimeError, match='service'):
+        run_all({'engine': broken}, questions, 6, judge, tmp_path)
+    assert not (tmp_path / 'results.md').exists()
+
+
+def test_evaluation_refuses_unavailable_judge(tmp_path):
+    import pytest
+    from cse.eval import evaluate
+    from cse.trace import Trace
+    class DisabledJudge(FakeJev):
+        disabled = True
+    def run(q, budget):
+        return Result(question=q, action='answered', answer='a'), Trace(q)
+    questions = [{'id': '1', 'question': 'q', 'answer': 'a', 'gold_evidence': [], 'expected_action': 'answered', 'query_type': 'fact'}]
+    with pytest.raises(RuntimeError, match='judge'):
+        evaluate(run, questions, 6, DisabledJudge(lambda n, q: {'type':'noul','noul':.9}))

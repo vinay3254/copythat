@@ -85,3 +85,78 @@ def test_blocks_path_traversal(server):
     with pytest.raises(urllib.error.HTTPError) as e:
         _get(server + "/../../etc/passwd")
     assert e.value.code in (403, 404)
+
+
+@pytest.fixture
+def company_app(tmp_path):
+    from cse.connectors.sqlite import SQLiteConnector
+    from tests.test_sql_agent import Chat
+    class AnswerChat(Chat):
+        def answer(self, question, evidence, note=''):
+            ids = [e.record.id for e in evidence]
+            return 'Evidence ' + ' '.join(f'[{i}]' for i in ids), ids
+        def clarify(self, question, readings):
+            return 'Which person?'
+    return WebApp(Settings(trace_dir=tmp_path / 'traces', report_dir=tmp_path), SQLiteConnector(), Combiner(),
+                  make_decider=HeuristicDecider,
+                  make_llm=lambda: AnswerChat('SQL: SELECT tid,body FROM tickets WHERE id=1', 'ANSWER: 45 seconds [T-00001]'))
+
+
+def test_company_modes_gold_and_examples(company_app):
+    q = 'What is the current Orion timeout?'
+    out = company_app.ask(q, 2, [], False, mode='llm_sql')
+    assert out['mode'] == 'llm_sql' and out['sql'][0]['rows']
+    assert not out['ranking'] and not out['evidence']
+    assert out['gold']['correct_citations'] is True
+    assert out['gold']['expected_action'] == 'answered'
+    assert 'gold' not in company_app.ask(q.lower(), 1, [], False, mode='llm_sql')
+    both = company_app.ask(q, 2, [], False, mode='compare')
+    assert set(both) == {'engine', 'llm_sql'}
+    assert both['engine']['mode'] == 'engine'
+    assert both['llm_sql']['result']['calls_used'] == 1
+    examples = company_app.meta()['examples']
+    assert len(examples) == 6 and examples[0]['question'] == q
+
+
+def test_compare_runs_in_parallel(company_app, monkeypatch):
+    barrier = threading.Barrier(2, timeout=3)
+    original = company_app._system
+    def system(name, adaptive):
+        runner, decider = original(name, adaptive)
+        run = runner.run
+        def sync(*args):
+            barrier.wait()
+            return run(*args)
+        runner.run = sync
+        return runner, decider
+    monkeypatch.setattr(company_app, '_system', system)
+    assert 'llm_sql' in company_app.ask('q', 1, [], False, mode='compare')
+
+
+def test_rejects_invalid_mode(server):
+    with pytest.raises(urllib.error.HTTPError) as e:
+        _post(server + '/api/ask', {'question': 'q', 'mode': 'bad'})
+    assert e.value.code == 400
+
+
+def test_engine_row_count_matches_retrieval_trace(company_app):
+    out = company_app.ask('What is the current Orion timeout?', 2)
+    assert out['rows_read'] == sum(len(e['returned']) for e in out['trace'] if e['type'] == 'retrieve')
+    assert out['rows_read'] > 0
+
+
+@pytest.mark.parametrize('mode', ['engine', 'llm_sql', 'compare'])
+def test_company_modes_over_http(company_app, tmp_path, mode):
+    httpd = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(company_app, tmp_path))
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        out = _post(f'http://127.0.0.1:{httpd.server_address[1]}/api/ask',
+                    {'question': 'What is the current Orion timeout?', 'budget': 2, 'mode': mode})
+        if mode == 'compare':
+            assert set(out) == {'engine', 'llm_sql'}
+        else:
+            assert out['mode'] == mode
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
