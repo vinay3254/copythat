@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from cse.baseline import NaiveBaseline, make_b1
+from cse.adaptive import SourcePriors
 from cse.calibrate import Combiner, brier, ece, reliability_plot
 from cse.config import Settings
 from cse.connectors.mock import MockConnector
@@ -22,7 +23,7 @@ from cse.types import Result
 
 ANSWERED = ("answered", "answered_with_conflict")
 ABSTAIN = ("clarify", "withheld")
-SYSTEM_ORDER = ["B0", "B1", "engine-heuristic", "engine"]
+SYSTEM_ORDER = ["B0", "B1", "engine-heuristic", "engine", "engine-adaptive"]
 Runner = Callable[[str, int], tuple[Result, Trace]]
 
 
@@ -61,6 +62,7 @@ def build_systems(
     settings: Settings,
     today: date | None = None,
     combiner: Combiner | None = None,
+    priors=None,
 ) -> dict[str, Runner]:
     combiner = combiner or Combiner()
     wanted = SYSTEM_ORDER if "all" in names else names
@@ -69,14 +71,33 @@ def build_systems(
         "B1": lambda: make_b1(connector, jev, llm, combiner, settings, today),
         "engine-heuristic": lambda: Engine(connector, heuristic, llm, combiner, settings, today, name="engine-heuristic"),
         "engine": lambda: Engine(connector, jev, llm, combiner, settings, today),
+        "engine-adaptive": lambda: Engine(connector, jev, llm, combiner, settings, today, name="engine-adaptive",
+                                          priors=priors if priors is not None else SourcePriors()),
     }
     return {n: make[n]().run for n in wanted}
 
 
-def evaluate(run: Runner, questions: list[dict], budget: int, judge: Decider) -> dict:
+def gold_learner(priors: SourcePriors, connector) -> Callable[[dict, Result, Trace], None]:
+    """Online learning from practice labels: a searched source was useful if it holds gold evidence."""
+    source_of = {rid: r.source for rid, r in getattr(connector, "records", {}).items()}
+
+    def learn(question: dict, result: Result, trace: Trace) -> None:
+        gold_sources = {source_of.get(g) for g in question["gold_evidence"]}
+        for source in dict.fromkeys(e["source"] for e in trace.of_type("retrieve")):
+            priors.update(source, source in gold_sources)
+
+    return learn
+
+
+def evaluate(
+    run: Runner, questions: list[dict], budget: int, judge: Decider,
+    learn: Callable[[dict, Result, Trace], None] | None = None,
+) -> dict:
     rows = []
     for q in questions:
         result, trace = run(q["question"], budget)
+        if learn is not None:
+            learn(q, result, trace)
         rows.append({
             "question": q,
             "result": result,
@@ -214,7 +235,8 @@ def write_results(summaries: dict[str, dict], budget: int, out_dir: Path) -> Pat
                   "fallback (see the last column). Those systems' numbers are not pure Jev results."]
     lines += ["", "- **engine vs B1**: effect of query-aware source prioritization (the only difference).",
               "- **B1 vs B0**: effect of evidence assessment after retrieval.",
-              "- **engine vs engine-heuristic**: effect of Jev versus rule-based decisions.", "",
+              "- **engine vs engine-heuristic**: effect of Jev versus rule-based decisions.",
+              "- **engine-adaptive**: engine plus source priors learned online from earlier questions' labels.", "",
               "## Per question", "", "| System | Q | Expected | Got | Correct | Calls | Citations |",
               "|---|---|---|---|---|---|---|"]
     for name, m in summaries.items():
@@ -229,10 +251,11 @@ def write_results(summaries: dict[str, dict], budget: int, out_dir: Path) -> Pat
 
 def run_all(
     systems: dict[str, Runner], questions: list[dict], budget: int, judge: Decider, out_dir: Path,
-    connector=None, cv: tuple | None = None,
+    connector=None, cv: tuple | None = None, learners: dict | None = None,
 ) -> dict[str, dict]:
     out_dir.mkdir(parents=True, exist_ok=True)
-    summaries = {name: evaluate(run, questions, budget, judge) for name, run in systems.items()}
+    learners = learners or {}
+    summaries = {name: evaluate(run, questions, budget, judge, learners.get(name)) for name, run in systems.items()}
     write_results(summaries, budget, out_dir)
     engine_rows = summaries.get("engine", next(iter(summaries.values())))["rows"]
     contradiction = [p["contradiction_score"] for r in engine_rows for e in r["trace"].of_type("conflict")
@@ -280,8 +303,11 @@ def main(argv: list[str] | None = None) -> None:
         combiner.save(combiner_path)
         print(f"fitted combiner saved to {combiner_path}")
 
-    systems = build_systems(names, connector, jev, HeuristicDecider(), llm, s, combiner=combiner)
-    summaries = run_all(systems, questions, budget, jev, out, connector, cv)
+    priors = SourcePriors()
+    systems = build_systems(names, connector, jev, HeuristicDecider(), llm, s, combiner=combiner, priors=priors)
+    learners = {"engine-adaptive": gold_learner(priors, connector)}
+    summaries = run_all(systems, questions, budget, jev, out, connector, cv, learners)
+    priors.save(out / "priors_after_eval.json")
     for name, m in summaries.items():
         print(f"{name:18s} acc={m['accuracy']:.2f} evP={m['evidence_precision']:.2f} "
               f"evR={m['evidence_recall']:.2f} calls={m['avg_calls']:.2f} cost=${m['avg_cost']:.6f} "

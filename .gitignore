@@ -5,3 +5,4 @@ __pycache__/
 traces/*.json
 .streamlit/secrets.toml
 .superpowers/
+reports/priors.json

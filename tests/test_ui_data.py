@@ -47,3 +47,11 @@ def test_outcome_style_known_actions():
     for a in ("answered", "answered_with_conflict", "clarify", "withheld"):
         label, color = outcome_style(a)
         assert label and color
+
+
+def test_support_history_one_row_per_record_per_round():
+    from cse.ui_data import support_history
+    _, t = _trace()
+    rows = support_history(t)
+    assert rows and {"step", "id", "p_support"} <= set(rows[0])
+    assert max(r["step"] for r in rows) == len(t.of_type("support"))

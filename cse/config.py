@@ -52,7 +52,7 @@ class Settings:
     supersede_penalty: float = 0.3
 
     trace_dir: Path = Path("traces")
-    report_dir: Path = Path("reports")
+    report_dir: Path = field(default_factory=lambda: Path(os.getenv("CSE_REPORT_DIR", "reports")))
 
 
     @property

@@ -9,6 +9,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+from cse.adaptive import SourcePriors
 from cse.baseline import NaiveBaseline, make_b1
 from cse.calibrate import Combiner
 from cse.config import Settings
@@ -16,7 +17,7 @@ from cse.connectors.mock import MockConnector
 from cse.jev import default_decider
 from cse.llm import LLMClient
 from cse.pipeline import Engine
-from cse.ui_data import evidence_rows, outcome_style, ranking_rows, round_rows
+from cse.ui_data import evidence_rows, outcome_style, ranking_rows, round_rows, support_history
 
 st.set_page_config(page_title="Context Selection Engine", page_icon="🧭", layout="wide")
 
@@ -40,13 +41,17 @@ def components():
 
 
 settings, connector, decider, llm, combiner = components()  # decider: sidebar status only
+PRIORS_PATH = settings.report_dir / "priors.json"
+if "priors" not in st.session_state:
+    st.session_state["priors"] = SourcePriors.load(PRIORS_PATH)
+priors: SourcePriors = st.session_state["priors"]
 
 
 def run_system(name: str, question: str, budget: int):
     # fresh clients per system so parallel runs keep separate cost and fallback counts
     d, l = default_decider(settings), LLMClient(settings)
     if name == "Engine":
-        system = Engine(connector, d, l, combiner, settings)
+        system = Engine(connector, d, l, combiner, settings, priors=priors if adaptive else None)
     elif name == "B1 baseline (no source ranking)":
         system = make_b1(connector, d, l, combiner, settings)
     else:
@@ -63,6 +68,15 @@ with st.sidebar:
         ["B1 baseline (no source ranking)", "B0 naive (search everything)"],
         default=["B1 baseline (no source ranking)"],
     )
+    adaptive = st.toggle("Adaptive source priors (learn from 👍/👎)", value=False)
+    if adaptive:
+        with st.expander("Learned source priors", expanded=True):
+            for src in sorted({s.name for s in connector.sources()}):
+                n = int(priors.observations(src))
+                st.write(f"**{src}**: {priors.mean(src):.2f} usefulness · {n} observations")
+            if st.button("Reset priors"):
+                st.session_state["priors"] = priors = SourcePriors()
+                priors.save(PRIORS_PATH)
     st.divider()
     st.subheader("Try an example")
     for label, q in EXAMPLES.items():
@@ -112,6 +126,18 @@ if "last" in st.session_state:
     c4.metric("Citations", len(result.citations))
     c5.metric("Fallback decisions", switches)
 
+    searched = [e["source"] for e in trace.of_type("retrieve")]
+    cited_sources = [connector.records[c].source for c in result.citations if c in connector.records]
+    f1, f2, f3 = st.columns([1, 1, 6])
+    if f1.button("👍 Helpful", key=f"up-{trace.id}"):
+        priors.feedback(searched, cited_sources, helpful=True)
+        priors.save(PRIORS_PATH)
+        f3.success("Thanks: source priors updated.")
+    if f2.button("👎 Not helpful", key=f"down-{trace.id}"):
+        priors.feedback(searched, cited_sources, helpful=False)
+        priors.save(PRIORS_PATH)
+        f3.warning("Noted: the sources it relied on were down-weighted.")
+
     if result.citations:
         with st.expander("Cited evidence", expanded=True):
             for cid in result.citations:
@@ -134,6 +160,8 @@ if "last" in st.session_state:
         if rows:
             st.markdown("**Source ranking:** P(source is useful) from the question and each source's description")
             df = pd.DataFrame(rows)
+            if "p_jev" in df.columns and adaptive:
+                st.caption("Adaptive: bar = blend of Jev's P(useful) and the learned prior.")
             df["status"] = df.apply(lambda r: "searched" if r.searched else ("skipped" if r.skipped else "not reached"), axis=1)
             bars = alt.Chart(df).mark_bar().encode(
                 x=alt.X("p_useful:Q", scale=alt.Scale(domain=[0, 1]), title="P(useful)"),
@@ -168,6 +196,16 @@ if "last" in st.session_state:
                     "text": st.column_config.TextColumn("text", width="large"),
                 },
             )
+        hist = support_history(trace)
+        if len({h["step"] for h in hist}) > 1:
+            st.markdown("**How evidence weights changed** as each round added and re-scored evidence")
+            chart = alt.Chart(pd.DataFrame(hist)).mark_line(point=True).encode(
+                x=alt.X("step:O", title="scoring step"),
+                y=alt.Y("p_support:Q", scale=alt.Scale(domain=[0, 1]), title="P(supports)"),
+                color=alt.Color("id:N", title="record"),
+                tooltip=["id", "step", "p_support"],
+            )
+            st.altair_chart(chart, use_container_width=True)
         conflicts = [p for e in trace.of_type("conflict") for p in e["pairs"]]
         if conflicts:
             st.markdown("**Contradictions found:** " + ", ".join(f"{p['a']} vs {p['b']}" for p in conflicts))

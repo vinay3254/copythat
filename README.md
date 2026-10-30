@@ -324,6 +324,9 @@ User feedback (or gold labels) updates the Beta priors and is appended to the ca
 ### 8.3 Evidence-weight visualization
 Streamlit page: source probability bars, then per-round evidence scores, showing how weights change as new evidence arrives and older evidence is superseded.
 
+### 8.4 Status of the extensions
+All three are built (`cse/adaptive.py`, UI toggle and 👍/👎 buttons, weight-change chart). On the 20-question mock set the adaptive engine scores 0.90 against the plain engine's 0.95: the questions are spread evenly across sources, so the learned priors (≈0.4 for every source) carry no signal and dilute Jev's ranking. Adaptive ranking is expected to help only when some sources consistently answer some kinds of question, so it is **off by default**.
+
 ---
 
 ## 9. MCP integration

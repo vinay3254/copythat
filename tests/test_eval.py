@@ -57,3 +57,18 @@ def test_results_report_fallback_column(tmp_path):
 def test_results_report_latency_column(tmp_path):
     _run(tmp_path)
     assert "Avg latency s" in (tmp_path / "results.md").read_text()
+
+
+def test_adaptive_system_learns_online(tmp_path):
+    from cse.adaptive import SourcePriors
+    from cse.eval import evaluate, gold_learner
+
+    s = Settings()
+    s.trace_dir = tmp_path / "traces"
+    priors = SourcePriors()
+    systems = build_systems(["engine-adaptive"], MockConnector(), make_jev(), HeuristicDecider(), FakeLLM(cite_all),
+                            s, date(2026, 10, 30), priors=priors)
+    questions = json.loads(Path("data/mock/questions.json").read_text())[:5]
+    judge = FakeJev(lambda n, q: {"type": "noul", "noul": 0.9})
+    evaluate(systems["engine-adaptive"], questions, 6, judge, learn=gold_learner(priors, MockConnector()))
+    assert sum(priors.observations(src) for src in ("docs", "tickets", "conversations")) > 0

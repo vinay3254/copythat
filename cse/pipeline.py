@@ -40,6 +40,7 @@ class Engine:
         today: date | None = None,
         rank: bool = True,
         name: str = "engine",
+        priors=None,
     ) -> None:
         self.connector = connector
         self.jev = jev
@@ -49,6 +50,7 @@ class Engine:
         self.today = today or date.today()
         self.rank = rank
         self.name = name
+        self.priors = priors  # optional SourcePriors (adaptive source selection)
 
     # ---- stages -------------------------------------------------------
 
@@ -58,6 +60,17 @@ class Engine:
             trace.add("order", mode="fixed_round_robin", sources=[s.name for s in order])
             return order, {}
         ranked = rank_sources(self.jev, query, sources, trace)
+        if self.priors is not None:
+            rank_event = trace.of_type("rank")[-1]
+            rows = []
+            for src, p_jev in ranked:
+                rows.append({"source": src.name, "p_jev": p_jev, "p_prior": round(self.priors.mean(src.name), 4),
+                             "n_obs": self.priors.observations(src.name),
+                             "p_useful": self.priors.blend(src.name, p_jev)})
+            rows.sort(key=lambda r: r["p_useful"], reverse=True)
+            rank_event["sources"] = rows
+            by_name = {s.name: s for s in sources}
+            ranked = [(by_name[r["source"]], r["p_useful"]) for r in rows]
         probs = {s.name: p for s, p in ranked}
         order = [s for s, p in ranked if p >= self.settings.source_floor] or [ranked[0][0]]
         return order, probs

@@ -33,6 +33,15 @@ def ranking_rows(trace: Trace, floor: float) -> list[dict]:
     ]
 
 
+def support_history(trace: Trace) -> list[dict]:
+    """P(supports) for every record after each scoring step: how evidence weights change (X3)."""
+    return [
+        {"step": i + 1, "id": rid, "p_support": p}
+        for i, e in enumerate(trace.of_type("support"))
+        for rid, p in e["p_support"].items()
+    ]
+
+
 def round_rows(trace: Trace) -> list[dict]:
     return [
         {
