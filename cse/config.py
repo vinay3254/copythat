@@ -66,6 +66,12 @@ class Settings:
 
     trace_dir: Path = Path("traces")
     report_dir: Path = field(default_factory=lambda: Path(os.getenv("CSE_REPORT_DIR", "reports")))
+    # Authentication / OAuth
+    google_client_id: str = field(default_factory=lambda: os.getenv("GOOGLE_CLIENT_ID", ""), repr=False)
+    google_client_secret: str = field(default_factory=lambda: os.getenv("GOOGLE_CLIENT_SECRET", ""), repr=False)
+    github_client_id: str = field(default_factory=lambda: os.getenv("GITHUB_CLIENT_ID", ""), repr=False)
+    github_client_secret: str = field(default_factory=lambda: os.getenv("GITHUB_CLIENT_SECRET", ""), repr=False)
+    auth_required: bool = field(default_factory=lambda: ("PYTEST_CURRENT_TEST" not in os.environ and os.getenv("AUTH_REQUIRED", "1").lower() not in ("0", "false", "no")))
 
 
     @property

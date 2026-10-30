@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>copythat</title>
+<link rel="icon" href="data:image/png;base64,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">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400&family=Newsreader:opsz,wght@6..72,400&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#11120e;--card:#171812;--fg:#f6efe1;--mut:#9b9a89;--line:rgba(246,239,225,.1);--pill:#f6efe1;--pillt:#14150f;--hi:#d8d5ae;--ok:#22b57d;--ai:#23241b;--dot:246,239,225}
+[data-theme=light]{--bg:#f6efe1;--card:#fbf7ec;--fg:#23261a;--mut:#74745f;--line:rgba(90,95,55,.22);--pill:#5a5f37;--pillt:#f6efe1;--hi:#5a5f37;--ok:#4f9a3a;--ai:#efe8d6;--dot:90,95,55}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{min-height:100vh;font-family:"Hanken Grotesk",system-ui,sans-serif;background:var(--bg);color:var(--fg);-webkit-font-smoothing:antialiased;transition:background .3s,color .3s}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--hi);outline-offset:3px}
+.mono{font-family:"JetBrains Mono",monospace}
+#net{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+
+/* header */
+header{position:relative;z-index:2;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:92px;padding:0 clamp(16px,9.4vw,180px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:16px;font-size:22px;font-weight:500;letter-spacing:-.02em}
+.ico{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+.ico canvas{width:100%;height:100%;display:block;cursor:pointer}
+.seg{display:inline-flex;gap:4px;padding:6px;border:1px solid var(--line);border-radius:99px;background:var(--card)}
+.seg button{border:0;background:none;border-radius:99px;cursor:pointer;color:var(--mut);transition:background .25s,color .25s}
+.seg button:hover{color:var(--fg)}
+.seg button[aria-selected=true]{background:var(--pill);color:var(--pillt)}
+.seg.sm button{padding:9px 19px;font:400 17px "JetBrains Mono",monospace}
+.seg.lg button{padding:14px 31px;font-size:20px;letter-spacing:-.01em}
+.tg{justify-self:end;width:48px;height:48px;display:grid;place-items:center;border-radius:14px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+
+/* hero */
+.hero{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;text-align:center;padding:72px 20px 64px}
+.mark{width:min(520px,86vw);height:min(520px,86vw);margin:-40px 0 -30px}
+.mark canvas{width:100%;height:100%;display:block}
+h1{max-width:1040px;margin-top:40px;font:400 clamp(40px,6.4vw,78px)/1 "Newsreader",Georgia,serif;letter-spacing:-.045em}
+.sub{max-width:760px;margin-top:30px;font-size:clamp(17px,1.5vw,22px);line-height:1.55;letter-spacing:-.01em;color:var(--mut)}
+.sub b{color:var(--hi);font-weight:600}
+.hero .seg{margin-top:46px}
+
+/* workspace */
+#ws{position:relative;z-index:1;display:flex;justify-content:center;padding:0 20px 120px}
+.card{width:min(1080px,100%);overflow:hidden;border:1px solid var(--line);border-radius:36px;background:var(--card)}
+.chead{display:flex;justify-content:space-between;align-items:center;margin:0 48px;padding:44px 0 22px;border-bottom:1px solid var(--line)}
+.chead span:first-child{display:flex;align-items:center;gap:14px;font-size:20px;font-weight:500;letter-spacing:-.01em}
+.chead .mono{font-size:15px;color:var(--mut)}
+.dot{width:11px;height:11px;border-radius:50%;background:var(--ok);flex:none}
+.body{position:relative;height:430px}
+.panel{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;transform:translateY(10px);pointer-events:none;transition:opacity .35s,transform .45s cubic-bezier(.3,.9,.3,1)}
+.panel.on{opacity:1;transform:none;pointer-events:auto}
+
+/* chat */
+.msgs{flex:1;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:28px 48px 8px}
+.b{max-width:75%;padding:12px 18px;border-radius:20px;line-height:1.5;font-size:16px;animation:in .4s cubic-bezier(.3,.9,.3,1)}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+.b.ai{align-self:flex-start;background:var(--ai);border-bottom-left-radius:6px}
+.b.me{align-self:flex-end;background:var(--pill);color:var(--pillt);border-bottom-right-radius:6px}
+.chip{display:inline-flex;align-items:center;gap:8px;margin-top:10px;padding:6px 12px;border-radius:99px;border:1px solid var(--line);font:400 13px "JetBrains Mono",monospace;color:var(--mut)}
+.chip .dot{width:7px;height:7px}
+.typing i{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:var(--mut);animation:bl 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes bl{50%{transform:translateY(-4px);opacity:.4}}
+.field{display:flex;gap:10px;margin:12px 48px 32px;padding:8px 8px 8px 22px;border:1px solid var(--line);border-radius:99px}
+.field:focus-within{border-color:var(--mut)}
+.field input{flex:1;border:0;background:none;outline:0;font-size:16px}
+.field input::placeholder{color:var(--mut)}
+.send{width:40px;height:40px;border:0;border-radius:50%;background:var(--pill);color:var(--pillt);cursor:pointer;display:grid;place-items:center}
+
+/* cli */
+#cli{padding:26px 48px;overflow:auto;font:400 14px/1.8 "JetBrains Mono",monospace}
+#cli .l{white-space:pre-wrap}
+#cli .ok{color:var(--ok)}#cli .mut{color:var(--mut)}
+.prompt{display:flex;gap:10px}
+.prompt input{flex:1;border:0;background:none;outline:0;font:inherit;caret-color:var(--ok)}
+
+/* mobile */
+#mob{flex-direction:row;align-items:center;justify-content:center;gap:clamp(32px,8vw,110px)}
+.phone{position:relative;width:220px;height:380px;padding:34px 14px 14px;display:flex;flex-direction:column;gap:10px;border:8px solid var(--line);border-radius:38px;background:var(--bg)}
+.phone:before{content:"";position:absolute;top:9px;left:50%;width:56px;height:14px;margin-left:-28px;border-radius:99px;background:var(--line)}
+.pill{align-self:center;display:flex;align-items:center;gap:7px;padding:5px 12px;border-radius:99px;background:var(--ai);font-size:12px}
+.pill .dot{width:7px;height:7px}
+.file{padding:10px 12px;border:1px solid var(--line);border-radius:14px;font-size:13px}
+.bar2{height:4px;margin-top:8px;border-radius:9px;background:var(--line);overflow:hidden}
+.bar2 i{display:block;height:100%;background:var(--hi);transform-origin:left;animation:fill 3.2s cubic-bezier(.5,0,.2,1) infinite}
+@keyframes fill{0%{transform:scaleX(0)}70%,100%{transform:scaleX(1)}}
+.pair{text-align:center;font-size:14px;color:var(--mut)}
+.qr{display:grid;grid-template-columns:repeat(13,1fr);gap:2px;width:150px;height:150px;margin:0 auto 14px;padding:12px;box-sizing:content-box;border-radius:16px;border:1px solid var(--line)}
+.qr i{border-radius:1.5px;background:var(--fg)}.qr i.o{background:transparent}
+
+@media(max-width:820px){
+  header{grid-template-columns:1fr auto}.seg.sm{display:none}
+  
+  .seg.lg button{padding:11px 14px;font-size:15px}
+  .chead,.field{margin-left:20px;margin-right:20px}.msgs,#cli{padding-left:20px;padding-right:20px}
+  #mob{flex-direction:column}.pair{display:none}.phone{height:340px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ===== additions: retrieval lab / steps / close ===== */
+.eyebrow{display:inline-flex;align-items:center;gap:10px;padding:7px 15px;border:1px solid var(--line);border-radius:99px;font:400 14px "JetBrains Mono",monospace;color:var(--mut)}
+.eyebrow .dot{width:7px;height:7px}
+.sechead{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 20px 56px}
+.sechead h2{max-width:900px;margin-top:26px;font:400 clamp(36px,5.2vw,64px)/1.02 "Newsreader",Georgia,serif;letter-spacing:-.045em}
+.sechead p{max-width:620px;margin-top:22px;font-size:clamp(17px,1.4vw,20px);line-height:1.55;letter-spacing:-.01em;color:var(--mut)}
+
+/* lab */
+#lab{position:relative;z-index:1;display:flex;justify-content:center;padding:0 20px 140px}
+.lab-body{display:grid;grid-template-columns:1.45fr 1fr;gap:44px;padding:28px 48px 44px}
+.qs{display:flex;flex-wrap:wrap;gap:10px;margin:0 48px;padding:22px 0;border-bottom:1px solid var(--line)}
+.q{padding:10px 18px;border:1px solid var(--line);border-radius:99px;background:none;cursor:pointer;font-size:15px;color:var(--mut);letter-spacing:-.01em;transition:background .25s,color .25s,border-color .25s}
+.q:hover{color:var(--fg);border-color:var(--mut)}
+.q[aria-selected=true]{background:var(--pill);color:var(--pillt);border-color:transparent}
+.list{position:relative;height:384px}
+.row{position:absolute;left:0;right:0;height:48px;display:grid;grid-template-columns:1fr auto 54px 92px;align-items:center;gap:14px;padding:0 16px;border:1px solid var(--line);border-radius:16px;background:var(--card);transition:top .8s cubic-bezier(.3,.9,.3,1),opacity .4s,border-color .3s,background .3s}
+.row .nm{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .kd{font-size:12px;color:var(--mut)}
+.pb{height:4px;border-radius:9px;background:var(--line);overflow:hidden;opacity:0;transition:opacity .4s}
+.list.smart .pb{opacity:1}
+.pb i{display:block;height:100%;background:var(--hi)}
+.cr{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut);opacity:0;transition:opacity .4s}
+.cm{flex:1;height:4px;border-radius:9px;background:var(--line);overflow:hidden}
+.cm i{display:block;height:100%;width:0;background:var(--ok);transition:width .6s cubic-bezier(.3,.9,.3,1)}
+.row.on{border-color:var(--hi);background:var(--ai)}
+.row.done .cr{opacity:1}
+.row.skip{opacity:.38}
+.side{display:flex;flex-direction:column;gap:30px}
+.side h4{font:400 13px "JetBrains Mono",monospace;color:var(--mut);letter-spacing:.02em;margin-bottom:14px;display:flex;justify-content:space-between}
+.pips{display:flex;gap:10px}
+.pip{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);transition:background .3s,border-color .3s,transform .3s}
+.pip.on{background:var(--hi);border-color:var(--hi);transform:scale(1.08)}
+.ev{position:relative;height:12px;border-radius:99px;background:var(--line)}
+.ev i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:99px;background:var(--hi);transition:width .6s cubic-bezier(.3,.9,.3,1),background .3s}
+.ev i.ok{background:var(--ok)}
+.ev:after{content:"";position:absolute;left:85%;top:-5px;bottom:-5px;width:2px;border-radius:2px;background:var(--fg);opacity:.55}
+.tick{position:relative;height:18px;margin-top:8px;font:400 12px "JetBrains Mono",monospace;color:var(--mut)}
+.tick span{position:absolute;left:85%;transform:translateX(-50%);white-space:nowrap}
+.stat{font:400 clamp(40px,4.4vw,56px)/1 "Newsreader",Georgia,serif;letter-spacing:-.04em}
+.stat small{font:400 14px "JetBrains Mono",monospace;letter-spacing:0;color:var(--mut);margin-left:8px}
+.side .chip{align-self:flex-start;margin-top:0}
+
+/* steps */
+.steps{position:relative;z-index:1;display:grid;grid-template-columns:repeat(4,1fr);gap:16px;width:min(1080px,100%);margin:0 auto;padding:0 20px 140px}
+.step{display:flex;flex-direction:column;min-height:330px;padding:28px 26px 26px;border:1px solid var(--line);border-radius:28px;background:var(--card);transition:transform .35s cubic-bezier(.3,.9,.3,1),border-color .3s}
+.step:hover{transform:translateY(-6px);border-color:var(--mut)}
+.step .n{font:400 14px "JetBrains Mono",monospace;color:var(--mut)}
+.step h3{margin-top:18px;font:400 30px/1.04 "Newsreader",Georgia,serif;letter-spacing:-.04em}
+.step p{margin-top:12px;font-size:16px;line-height:1.5;color:var(--mut)}
+.step svg{margin-top:auto;width:100%;height:64px;color:var(--mut);overflow:visible}
+.g1{fill:var(--hi)}.g2{fill:var(--ok)}
+
+/* close */
+.close{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 20px 120px}
+.close h2{max-width:900px;font:400 clamp(40px,6vw,78px)/1 "Newsreader",Georgia,serif;letter-spacing:-.045em}
+.close h2 span{color:var(--mut)}
+.go-row{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:44px}
+.go{padding:14px 30px;border:1px solid var(--line);border-radius:99px;background:var(--card);cursor:pointer;font-size:19px;letter-spacing:-.01em;transition:background .25s,color .25s}
+.go:hover{background:var(--pill);color:var(--pillt)}
+.foot{margin-top:64px;font:400 14px "JetBrains Mono",monospace;color:var(--mut)}
+
+.rv{opacity:0;transform:translateY(24px);transition:opacity .7s,transform .8s cubic-bezier(.3,.9,.3,1)}
+.rv.in{opacity:1;transform:none}
+@media(max-width:900px){
+  .steps{grid-template-columns:repeat(2,1fr)}
+  .lab-body{grid-template-columns:1fr;gap:34px;padding:24px 20px 36px}
+  .qs{margin:0 20px}
+}
+@media(max-width:560px){
+  .steps{grid-template-columns:1fr}
+  .row{grid-template-columns:1fr 48px 82px}.row .kd{display:none}
+  .step{min-height:280px}
+}
+</style>
+</head>
+<body>
+<canvas id="net" aria-hidden="true"></canvas>
+
+<header>
+  <div class="brand"><div class="ico"><canvas id="miniLogo" aria-label="copythat logo"></canvas></div>copythat</div>
+  <nav class="seg sm" role="tablist" aria-label="Surface">
+    <button role="tab" data-p="chat" aria-selected="true">Chatbot</button>
+    <button role="tab" data-p="cli" aria-selected="false">CLI</button>
+    <button role="tab" data-p="mob" aria-selected="false">Mobile</button>
+  </nav>
+  <button class="tg" id="tg" aria-label="Toggle theme"></button>
+</header>
+
+<section class="hero">
+  <div class="mark"><canvas id="heroLogo" aria-label="copythat logo"></canvas></div>
+  <h1>Knowing where to look is half the intelligence.</h1>
+  <p class="sub"><b>copythat</b> is a calm context engine for AI agents. It prioritizes sources before retrieval, calibrates evidence credibility, and stops early when sufficient.</p>
+  <div class="seg lg" role="tablist" aria-label="Surface">
+    <button role="tab" data-p="chat" aria-selected="true">Chatbot UI</button>
+    <button role="tab" data-p="cli" aria-selected="false">CLI Terminal</button>
+    <button role="tab" data-p="mob" aria-selected="false">Mobile Access</button>
+  </div>
+</section>
+
+<section id="ws">
+  <div class="card">
+    <div class="chead"><span><i class="dot"></i>Assistant Workspace</span><span class="mono">Budget: 6 Calls Max</span></div>
+    <div class="body">
+      <div class="panel on" id="chat">
+        <div class="msgs" id="msgs">
+          <div class="b me">Why does the checkout service time out?</div>
+          <div class="b ai">The gateway config caps requests at 5 seconds, and the deploy notes show that limit changed on Tuesday.<br><span class="chip"><i class="dot"></i>2 of 6 calls · stopped early</span></div>
+        </div>
+        <form class="field" id="form">
+          <input id="chatIn" placeholder="Ask copythat" autocomplete="off" aria-label="Message">
+          <button class="send" aria-label="Send"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></svg></button>
+        </form>
+      </div>
+      <div class="panel" id="cli">
+        <div id="out"></div>
+        <label class="prompt"><span class="ok">$</span><input id="cliIn" autocomplete="off" spellcheck="false" aria-label="Command"></label>
+      </div>
+      <div class="panel" id="mob">
+        <div class="phone">
+          <div class="pill"><i class="dot"></i>Connected</div>
+          <div class="file">gateway.yaml<div class="bar2"><i></i></div></div>
+          <div class="file">deploy-notes.md<div class="bar2"><i style="animation-delay:.5s"></i></div></div>
+          <div class="file">incident-log.txt<div class="bar2"><i style="animation-delay:1s"></i></div></div>
+        </div>
+        <div class="pair"><div class="qr" id="qr"></div>Scan to pair</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sechead rv">
+  <span class="eyebrow"><i class="dot"></i>Retrieval Lab</span>
+  <h2>Watch it decide where to look.</h2>
+  <p>Pick a question. copythat ranks the sources first, retrieves one at a time, and stops once the evidence is enough. Switch to unranked mode to see what the same budget does without it.</p>
+</section>
+
+<section id="lab" class="rv">
+  <div class="card">
+    <div class="chead"><span><i class="dot"></i>Source Ranking</span><span class="mono">Budget: 6 Calls Max</span></div>
+    <div class="qs" id="qs" role="tablist" aria-label="Question"></div>
+    <div class="lab-body">
+      <div class="list smart" id="llist"></div>
+      <div class="side">
+        <div>
+          <h4><span>MODE</span></h4>
+          <div class="seg sm" role="tablist" aria-label="Mode">
+            <button role="tab" data-m="smart" aria-selected="true">Ranked</button>
+            <button role="tab" data-m="naive" aria-selected="false">Unranked</button>
+          </div>
+        </div>
+        <div>
+          <h4><span>CALLS</span><span id="cc">0 of 6</span></h4>
+          <div class="pips" id="pips"></div>
+        </div>
+        <div>
+          <h4><span>EVIDENCE</span><span id="et">0%</span></h4>
+          <div class="ev"><i id="evf"></i></div>
+          <div class="tick"><span>enough</span></div>
+        </div>
+        <div class="chip" id="status"><i class="dot"></i>ready</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sechead rv">
+  <span class="eyebrow"><i class="dot"></i>How it thinks</span>
+  <h2>Four quiet steps, in order.</h2>
+</section>
+
+<section class="steps">
+  <article class="step rv"><span class="n">01</span><h3>Rank before retrieving</h3><p>Every source gets a priority from the question alone, before a single call is spent.</p>
+    <svg viewBox="0 0 120 64" fill="none" stroke="currentColor" stroke-width="1.5"><rect class="g1" x="0" y="4" width="92" height="9" rx="4.5" stroke="none"/><rect x="0" y="22" width="68" height="9" rx="4.5"/><rect x="0" y="40" width="42" height="9" rx="4.5"/><rect x="0" y="58" width="20" height="6" rx="3"/></svg></article>
+  <article class="step rv"><span class="n">02</span><h3>Retrieve one at a time</h3><p>The top source goes first. The rest wait their turn, and many never need one.</p>
+    <svg viewBox="0 0 120 64" fill="none" stroke="currentColor" stroke-width="1.5"><circle class="g1" cx="12" cy="32" r="10" stroke="none"/><circle cx="48" cy="32" r="10"/><circle cx="84" cy="32" r="10"/><circle cx="120" cy="32" r="0"/></svg></article>
+  <article class="step rv"><span class="n">03</span><h3>Calibrate the evidence</h3><p>Each result is weighed for credibility, so a loud source never beats a reliable one.</p>
+    <svg viewBox="0 0 120 64" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M10 60a50 50 0 01100 0"/><path d="M60 60L88 28" stroke-width="2.5" style="stroke:var(--hi)"/><circle class="g1" cx="60" cy="60" r="4" stroke="none"/></svg></article>
+  <article class="step rv"><span class="n">04</span><h3>Stop when sufficient</h3><p>The moment the evidence clears the line, the search ends and the budget stays unspent.</p>
+    <svg viewBox="0 0 120 64" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M0 40h120" stroke-dasharray="3 5"/><circle cx="40" cy="40" r="22"/><rect class="g2" x="30" y="30" width="20" height="20" rx="4" stroke="none"/></svg></article>
+</section>
+
+<section class="close rv">
+  <h2>One engine. <span>Three surfaces.</span></h2>
+  <div class="go-row">
+    <button class="go" data-go="chat">Chatbot UI</button>
+    <button class="go" data-go="cli">CLI Terminal</button>
+    <button class="go" data-go="mob">Mobile Access</button>
+  </div>
+  <div class="foot">copythat · a calm context engine for AI agents</div>
+</section>
+
+<script>
+const MASK="data:image/png;base64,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";
+const REDUCE=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const root=document.documentElement,tg=document.getElementById('tg');
+let COL='246,239,225';
+const SUN='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const MOON='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg>';
+function theme(t){root.dataset.theme=t;COL=getComputedStyle(root).getPropertyValue('--dot').trim();tg.innerHTML=t==='dark'?SUN:MOON;}
+tg.onclick=()=>theme(root.dataset.theme==='dark'?'light':'dark');
+theme('dark');
+
+/* logo made of particles */
+const pts=[],logos=[],mi=new Image();
+mi.onload=()=>{
+  const c=document.createElement('canvas');c.width=c.height=200;
+  const x=c.getContext('2d');x.drawImage(mi,0,0);
+  const d=x.getImageData(0,0,200,200).data;
+  for(let y=0;y<200;y+=2)for(let X=0;X<200;X+=2)if(d[(y*200+X)*4+3]>110)pts.push([X/200,y/200]);
+  logos.forEach(l=>l.build());
+};
+mi.src=MASK;
+class Logo{
+  constructor(cv,o){
+    this.cv=cv;this.c=cv.getContext('2d');this.o=o;
+    this.m={x:-999,y:-999};this.hov=false;this.t0=0;this.ps=[];
+    this.resize();
+    addEventListener('resize',()=>this.resize());
+    addEventListener('mousemove',e=>this.move(e));
+    cv.addEventListener('click',()=>this.regen());
+    logos.push(this);
+  }
+  resize(){
+    const cv=this.cv,dpr=Math.min(2,devicePixelRatio||1);
+    this.w=cv.clientWidth;this.h=cv.clientHeight;
+    cv.width=this.w*dpr;cv.height=this.h*dpr;
+    this.c.setTransform(dpr,0,0,dpr,0,0);
+    this.S=Math.min(this.w,this.h)*this.o.k;
+    this.cx=this.w/2;this.cy=this.h/2;
+    this.sq=Math.max(this.o.min,2/200*this.S*.98);
+    this.place();
+  }
+  build(){this.ps=pts.map(p=>({px:p[0],py:p[1],x:0,y:0,vx:0,vy:0,d:0,ang:0,rad:0}));this.place();this.regen(true);}
+  place(){this.ps.forEach(p=>{p.tx=this.cx-this.S/2+p.px*this.S;p.ty=this.cy-this.S/2+p.py*this.S;});}
+  move(e){
+    const r=this.cv.getBoundingClientRect();
+    this.m.x=e.clientX-r.left;this.m.y=e.clientY-r.top;
+    const k=this.S*.7,inside=Math.abs(this.m.x-this.cx)<k&&Math.abs(this.m.y-this.cy)<k;
+    if(inside&&!this.hov){this.hov=true;this.regen();}
+    if(!inside)this.hov=false;
+  }
+  regen(force){
+    const now=performance.now();
+    if(!this.ps.length||(!force&&now-this.t0<750))return;
+    this.t0=now;
+    if(this.o.on)this.o.on();
+    this.ps.forEach(p=>{
+      if(REDUCE){p.x=p.tx;p.y=p.ty;p.d=0;return;}
+      p.ang=Math.random()*6.283;p.rad=this.S*(.74+Math.random()*.1);
+      p.x=this.cx+Math.cos(p.ang)*p.rad;p.y=this.cy+Math.sin(p.ang)*p.rad;
+      p.vx=p.vy=0;p.d=now+(p.ang/6.283)*750+Math.random()*120;
+    });
+  }
+  draw(now){
+    const c=this.c,r=this.cv.getBoundingClientRect();
+    if(r.bottom<0||r.top>innerHeight)return;
+    c.clearRect(0,0,this.w,this.h);c.fillStyle=`rgb(${COL})`;
+    const R=this.S*.14;let al=-1;
+    for(const p of this.ps){
+      let a=1;
+      if(now<p.d){p.ang+=.045;p.x=this.cx+Math.cos(p.ang)*p.rad;p.y=this.cy+Math.sin(p.ang)*p.rad;a=.5;}
+      else{
+        p.vx+=(p.tx-p.x)*.07;p.vy+=(p.ty-p.y)*.07;
+        const rx=p.x-this.cx,ry=p.y-this.cy,rl=Math.hypot(rx,ry)||1,sw=Math.min(1,Math.hypot(p.tx-p.x,p.ty-p.y)/this.S)*.55;
+        p.vx+=-ry/rl*sw;p.vy+=rx/rl*sw;
+        const dx=p.x-this.m.x,dy=p.y-this.m.y,d2=dx*dx+dy*dy;
+        if(d2<R*R&&d2>1){const d=Math.sqrt(d2),f=(1-d/R)*2.4;p.vx+=dx/d*f;p.vy+=dy/d*f;}
+        p.vx*=.82;p.vy*=.82;p.x+=p.vx;p.y+=p.vy;
+      }
+      if(a!==al){c.globalAlpha=a;al=a;}
+      c.fillRect(p.x-this.sq/2,p.y-this.sq/2,this.sq,this.sq);
+    }
+    c.globalAlpha=1;
+  }
+}
+new Logo(document.getElementById('heroLogo'),{k:.62,min:1.6});
+new Logo(document.getElementById('miniLogo'),{k:.5,min:.9});
+
+/* constellation background */
+const net=document.getElementById('net'),nc=net.getContext('2d');let nodes=[],nm={x:-999,y:-999};
+function netSize(){
+  const dpr=Math.min(2,devicePixelRatio||1);
+  net.width=innerWidth*dpr;net.height=innerHeight*dpr;nc.setTransform(dpr,0,0,dpr,0,0);
+  nodes=Array.from({length:Math.round(innerWidth*innerHeight/26000)},()=>({x:Math.random()*innerWidth,y:Math.random()*innerHeight,a:Math.random()*6.283,s:.08+Math.random()*.18,r:1.5+Math.random()*1.5}));
+}
+netSize();addEventListener('resize',netSize);
+addEventListener('mousemove',e=>{nm.x=e.clientX;nm.y=e.clientY;});
+function netDraw(){
+  nc.clearRect(0,0,innerWidth,innerHeight);
+  for(const n of nodes){
+    if(!REDUCE){n.x+=Math.cos(n.a)*n.s;n.y+=Math.sin(n.a)*n.s;n.a+=(Math.random()-.5)*.04;}
+    const dx=n.x-nm.x,dy=n.y-nm.y,d=Math.hypot(dx,dy);
+    if(d<120&&d>1){n.x+=dx/d*(120-d)*.03;n.y+=dy/d*(120-d)*.03;}
+    if(n.x<0)n.x=innerWidth;if(n.x>innerWidth)n.x=0;if(n.y<0)n.y=innerHeight;if(n.y>innerHeight)n.y=0;
+  }
+  for(let i=0;i<nodes.length;i++){
+    const a=nodes[i];
+    for(let j=i+1;j<nodes.length;j++){
+      const b=nodes[j],d=Math.hypot(a.x-b.x,a.y-b.y);
+      if(d<150){nc.strokeStyle=`rgba(${COL},${.12*(1-d/150)})`;nc.lineWidth=1;nc.beginPath();nc.moveTo(a.x,a.y);nc.lineTo(b.x,b.y);nc.stroke();}
+    }
+    nc.fillStyle=`rgba(${COL},.28)`;nc.beginPath();nc.arc(a.x,a.y,a.r,0,6.283);nc.fill();
+  }
+}
+(function loop(t){netDraw();logos.forEach(l=>l.draw(t));requestAnimationFrame(loop);})(performance.now());
+
+/* tabs (top nav and hero control stay in sync) */
+const tabs=[...document.querySelectorAll('[data-p]')];let cliPlayed=false;
+function show(id,scroll){
+  tabs.forEach(b=>b.setAttribute('aria-selected',b.dataset.p===id));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id===id));
+  if(scroll)document.querySelector('.card').scrollIntoView({behavior:REDUCE?'auto':'smooth',block:'center'});
+  if(id==='cli'){if(!cliPlayed)playCli();setTimeout(()=>cliIn.focus({preventScroll:true}),200);}
+}
+tabs.forEach(b=>b.onclick=()=>show(b.dataset.p,true));
+
+/* chat */
+const msgs=document.getElementById('msgs'),chatIn=document.getElementById('chatIn');
+function add(cls,html){const d=document.createElement('div');d.className='b '+cls;d.innerHTML=html;msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;return d;}
+document.getElementById('form').onsubmit=e=>{
+  e.preventDefault();const v=chatIn.value.trim();if(!v)return;
+  chatIn.value='';add('me',v.replace(/[<>&]/g,''));
+  const t=add('ai','<span class="typing"><i></i><i></i><i></i></span>');
+  setTimeout(()=>{
+    const n=2+Math.floor(Math.random()*3);
+    t.innerHTML=`Found enough evidence in the top-ranked sources.<br><span class="chip"><i class="dot"></i>${n} of 6 calls · stopped early</span>`;
+    msgs.scrollTop=msgs.scrollHeight;
+  },1000);
+};
+
+/* cli */
+const out=document.getElementById('out'),cliIn=document.getElementById('cliIn');
+const wait=ms=>new Promise(r=>setTimeout(r,REDUCE?0:ms));
+function line(txt,cls=''){const d=document.createElement('div');d.className='l '+cls;d.textContent=txt;out.appendChild(d);return d;}
+async function playCli(){
+  cliPlayed=true;
+  const d=line('$ ');
+  for(const ch of 'copythat ask "why does checkout time out?"'){d.textContent+=ch;await wait(34);}
+  await wait(350);
+  line('ranking sources before retrieval','mut');await wait(250);
+  line('✓ gateway.yaml      credibility high','ok');await wait(200);
+  line('✓ deploy-notes.md   credibility high','ok');await wait(200);
+  line('stopped early · 2 of 6 calls used','mut');
+}
+cliIn.addEventListener('keydown',e=>{
+  if(e.key!=='Enter')return;
+  const v=cliIn.value.trim();cliIn.value='';if(!v)return;
+  if(v==='clear'){out.innerHTML='';return;}
+  line('$ '+v);
+  if(v==='help')line('ask   sources   budget   pair','mut');
+  else line('✓ done','ok');
+  cliIn.scrollIntoView({block:'end'});
+});
+
+/* qr */
+(function(){
+  const q=document.getElementById('qr'),N=13;let s=7;
+  const rnd=()=>(s=(s*9301+49297)%233280)/233280;
+  const box=(x,y)=>[[0,0],[N-7,0],[0,N-7]].find(([a,b])=>x>=a&&x<a+7&&y>=b&&y<b+7);
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    const i=document.createElement('i'),f=box(x,y);
+    const on=f?(x===f[0]||x===f[0]+6||y===f[1]||y===f[1]+6||(x>=f[0]+2&&x<=f[0]+4&&y>=f[1]+2&&y<=f[1]+4)):rnd()>.5;
+    if(!on)i.className='o';
+    q.appendChild(i);
+  }
+})();
+
+/* ===== additions ===== */
+(function(){
+  const THR=.85,BUD=6,STEP=56;
+  const Q=[
+   {q:'Why does checkout time out?',s:[['slack-export.json','chat',.1,.3,.05],['checkout-wiki.md','wiki',.3,.5,.1],['incident-log.txt','log',.6,.7,.2],['old-postmortem.pdf','doc',.2,.55,.05],['gateway.yaml','config',.95,.92,.55],['#payments thread','chat',.35,.4,.1],['deploy-notes.md','notes',.88,.9,.4]]},
+   {q:'Who owns the billing alerts?',s:[['team-wiki.md','wiki',.3,.5,.1],['alerts.yaml','config',.7,.85,.3],['standup-notes.md','notes',.2,.4,.05],['oncall-rotation.csv','sheet',.9,.8,.45],['org-chart.pdf','doc',.25,.6,.1],['CODEOWNERS','repo',.85,.9,.4],['#billing thread','chat',.4,.4,.1]]},
+   {q:'What changed in the last deploy?',s:[['ci-run.json','log',.8,.8,.25],['chat-export.json','chat',.1,.3,.05],['git-log','repo',.9,.95,.35],['release-notes.md','notes',.95,.9,.3],['jira-board.csv','sheet',.4,.5,.1],['deploy-notes.md','notes',.7,.85,.2],['roadmap.pdf','doc',.15,.45,.05]]}
+  ].map(o=>({q:o.q,s:o.s.map(a=>({n:a[0],k:a[1],p:a[2],c:a[3],g:a[4]}))}));
+  let cur=0,mode='smart',token=0,rows=[],started=false;
+  const $=id=>document.getElementById(id);
+  const qs=$('qs'),list=$('llist'),pips=$('pips'),evf=$('evf'),et=$('et'),cc=$('cc'),st=$('status');
+  for(let i=0;i<BUD;i++){const p=document.createElement('i');p.className='pip';pips.appendChild(p);}
+  Q.forEach((o,i)=>{const b=document.createElement('button');b.className='q';b.setAttribute('role','tab');b.textContent=o.q;b.onclick=()=>{cur=i;run();};qs.appendChild(b);});
+  document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-selected',x===b));run();});
+  const lvl=c=>c>=.8?'high':c>=.5?'med':'low';
+  function status(t){st.innerHTML='<i class="dot"></i>'+t;}
+  function build(){
+    list.innerHTML='';
+    rows=Q[cur].s.map((d,i)=>{
+      const r=document.createElement('div');r.className='row';r.style.top=i*STEP+'px';
+      r.innerHTML='<span class="nm mono"></span><span class="kd mono"></span><span class="pb"><i></i></span><span class="cr mono"><span class="cm"><i></i></span><span></span></span>';
+      r.querySelector('.nm').textContent=d.n;r.querySelector('.kd').textContent=d.k;
+      r.querySelector('.pb i').style.width=d.p*100+'%';
+      r.querySelector('.cr span:last-child').textContent=lvl(d.c);
+      r.d=d;list.appendChild(r);return r;
+    });
+  }
+  function reset(){
+    build();
+    [...qs.children].forEach((b,i)=>b.setAttribute('aria-selected',i===cur));
+    list.classList.toggle('smart',mode==='smart');
+    [...pips.children].forEach(p=>p.classList.remove('on'));
+    cc.textContent='0 of '+BUD;setEv(0);
+  }
+  function setEv(v){const pc=Math.min(100,Math.round(v*100));evf.style.width=pc+'%';evf.classList.toggle('ok',v>=THR);et.textContent=pc+'%';}
+  async function run(){
+    const my=++token;reset();
+    await wait(300);if(my!==token)return;
+    let order=rows;
+    if(mode==='smart'){
+      status('ranking sources before retrieval');
+      await wait(700);if(my!==token)return;
+      order=[...rows].sort((a,b)=>b.d.p-a.d.p);
+      order.forEach((r,i)=>r.style.top=i*STEP+'px');
+      await wait(1000);if(my!==token)return;
+    }else status('retrieving in arrival order');
+    let n=0,ev=0,early=false;
+    for(const r of order){
+      if(n>=BUD)break;
+      r.classList.add('on');n++;
+      pips.children[n-1].classList.add('on');cc.textContent=n+' of '+BUD;
+      await wait(650);if(my!==token)return;
+      r.querySelector('.cm i').style.width=r.d.c*100+'%';
+      r.classList.remove('on');r.classList.add('done');
+      ev+=r.d.c*r.d.g;setEv(ev);
+      await wait(250);if(my!==token)return;
+      if(mode==='smart'&&ev>=THR){early=true;break;}
+    }
+    rows.forEach(r=>{if(!r.classList.contains('done'))r.classList.add('skip');});
+    if(early)status('stopped early · '+n+' of '+BUD+' calls');
+    else if(ev>=THR)status('answered · all '+BUD+' calls spent');
+    else status('budget spent · evidence still short');
+  }
+  new IntersectionObserver((es,io)=>{if(es[0].isIntersecting&&!started){started=true;io.disconnect();run();}},{threshold:.35}).observe($('lab'));
+  reset();
+
+  document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>show(b.dataset.go,true)));
+  const els=document.querySelectorAll('.rv');
+  if('IntersectionObserver' in window&&!REDUCE){
+    const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}}),{threshold:.12});
+    els.forEach(e=>io.observe(e));
+  }else els.forEach(e=>e.classList.add('in'));
+})();
+</script>
+</body>
+</html>

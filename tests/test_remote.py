@@ -1,5 +1,6 @@
 """Remote control tests use isolated storage, fake clocks and fake model clients."""
 import json
+import os
 import queue
 import threading
 import time
@@ -49,7 +50,8 @@ def test_pair_approve_hash_only_restart_permissions(tmp_path, clock):
     stored = (tmp_path / 'remote/devices.json').read_text()
     assert token not in stored and proof not in stored and request['code'] not in stored
     assert 'hash' not in str(store.devices())
-    assert (tmp_path / 'remote/devices.json').stat().st_mode & 0o777 == 0o600
+    if os.name != 'nt':
+        assert (tmp_path / 'remote/devices.json').stat().st_mode & 0o777 == 0o600
     assert Pairing(tmp_path / 'remote', clock=timer).authenticate(token)
     assert not Pairing(tmp_path / 'remote', clock=timer).pending
 
@@ -128,7 +130,8 @@ def test_approval_allow_deny_expire_binding_single_use_audit(tmp_path, clock):
         with pytest.raises(PermissionError):
             a.require('delete_upload', 'binding', 'phone', p['id'])
     assert any(e[0] == 'notification' for e in events)
-    assert (tmp_path / 'audit.jsonl').stat().st_mode & 0o777 == 0o600
+    if os.name != 'nt':
+        assert (tmp_path / 'audit.jsonl').stat().st_mode & 0o777 == 0o600
     audit = (tmp_path / 'audit.jsonl').read_text()
     assert 'binding' not in audit and 'expired' in audit
 

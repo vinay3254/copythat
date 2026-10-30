@@ -8,6 +8,26 @@ export interface CompareResponse {
   long_context?: AskResponse;
 }
 
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  avatar_url?: string | null;
+  provider: "google" | "github" | "dev";
+}
+
+export interface AuthConfig {
+  google_enabled: boolean;
+  github_enabled: boolean;
+  dev_login_allowed: boolean;
+  auth_required: boolean;
+}
+
+export interface AuthState {
+  authenticated: boolean;
+  user: AuthUser | null;
+}
+
 export type Action =
   "answered" | "answered_with_conflict" | "clarify" | "withheld";
 
@@ -112,6 +132,13 @@ export interface Meta {
 
 export interface UploadedFile { name: string; chunks: number; added: string }
 
+async function get<T>(url: string): Promise<T> {
+  const res = await fetch(url);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data as T;
+}
+
 const post = remotePost;
 
 export interface NetworkInfo {
@@ -150,6 +177,11 @@ export const api = {
   },
   deleteUpload: async (name: string): Promise<UploadedFile[]> =>
     (await post<{ files: UploadedFile[] }>("/api/uploads/delete", { name })).files,
+  authConfig: () => get<AuthConfig>("/api/auth/config"),
+  authUser: () => get<AuthState>("/api/auth/user"),
+  logout: () => post<{ ok: boolean }>("/api/auth/logout", {}),
+  devLogin: (name?: string, email?: string) =>
+    post<AuthState>("/api/auth/dev-login", { name, email }),
   feedback: (trace_id: string, helpful: boolean) =>
     post<{ ok: boolean; priors: Meta["priors"] }>("/api/feedback", {
       trace_id,

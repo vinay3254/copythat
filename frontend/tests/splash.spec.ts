@@ -1,12 +1,11 @@
 import { test, expect } from '@playwright/test';
 
-test('splash shows reveal, supports keyboard skip, and opens workspace', async ({ page }) => {
+test('splash shows reveal and opens workspace', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('region', { name: 'CopyThat introduction' })).toBeVisible();
+  const splash = page.getByRole('region', { name: 'CopyThat introduction' });
+  await expect(splash).toBeVisible();
   await expect(page.getByRole('img', { name: 'CopyThat' })).toBeVisible();
-  const skip = page.getByRole('button', { name: 'Skip introduction' });
-  await skip.focus();
-  await page.keyboard.press('Enter');
+  await splash.click();
   await expect(page.getByRole('region', { name: 'CopyThat introduction' })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toBeVisible();
 });

@@ -1253,10 +1253,7 @@
   font-size: 11px;
   white-space: nowrap;
   border-radius: 7px;
-}
-.mode-switch button > span:last-child {
-  position: relative;
-  z-index: 1;
+  background: transparent;
 }
 .mode-switch button[aria-pressed="true"] {
   color: var(--primary-foreground);

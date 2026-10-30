@@ -11,6 +11,9 @@ import { ModeSwitch, MODE_LABELS, SPRING } from "@/components/ModeSwitch";
 import { AnswerMetrics, UsageComparison, Count } from "@/components/AnswerMetrics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SplashScreen } from "@/components/SplashScreen";
+import { LoginGate } from "@/components/LoginGate";
+import type { AuthConfig, AuthUser } from "@/lib/api";
+import { LogOut } from "lucide-react";
 import {
   ArrowDown,
   ArrowUpRight,
@@ -202,6 +205,10 @@ function Workspace() {
     try { return localStorage.getItem('cse.dataset') || 'company'; } catch { return 'company'; }
   });
   const [meta, setMeta] = useState<Meta | null>(null);
+  const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [metaError, setMetaError] = useState(false);
   const [serviceDisabled, setServiceDisabled] = useState<boolean | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -297,6 +304,20 @@ function Workspace() {
   const bottom = useRef<HTMLDivElement>(null);
   const sourceDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
+    Promise.all([
+      api.authConfig().catch(() => null),
+      api.authUser().catch(() => null),
+    ]).then(([config, auth]) => {
+      setAuthConfig(config);
+      if (auth?.authenticated && auth.user) {
+        setCurrentUser(auth.user);
+      }
+      setAuthChecked(true);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (authConfig?.auth_required && !currentUser) return;
     api
       .meta(dataset)
       .then((data) => {
@@ -305,7 +326,7 @@ function Workspace() {
         setServiceDisabled(data.jev_disabled);
       })
       .catch(() => setMetaError(true));
-  }, [dataset]);
+  }, [dataset, currentUser, authConfig]);
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
@@ -491,10 +512,31 @@ function Workspace() {
       submitDisabled={false}
       value={draft}
       onChange={setDraft}
+      onUpload={onUpload}
     />
   );
 
+  const handleLogout = async () => {
+    await api.logout().catch(() => {});
+    setCurrentUser(null);
+    setUserMenuOpen(false);
+  };
+
   if (showSplash) return <SplashScreen dark={dark} onComplete={finishSplash} />;
+
+  if (authChecked && authConfig?.auth_required && !currentUser) {
+    return (
+      <LoginGate
+        dark={dark}
+        onToggleTheme={toggleTheme}
+        config={authConfig}
+        onLoginSuccess={(user) => {
+          setCurrentUser(user);
+          setUserMenuOpen(false);
+        }}
+      />
+    );
+  }
 
   return (
     <MotionConfig reducedMotion="user">
@@ -552,8 +594,40 @@ function Workspace() {
           >
             {dark ? <Sun size={18} /> : <Moon size={18} />}
           </button>
-          <div className="workspace-avatar" title="Team workspace">
-            CE
+          <div className="relative">
+            <button
+              onClick={() => setUserMenuOpen((o) => !o)}
+              className="workspace-avatar cursor-pointer hover:ring-2 hover:ring-primary/40 transition-all flex items-center justify-center overflow-hidden"
+              title={currentUser ? `${currentUser.name} (${currentUser.provider})` : "Account"}
+              aria-label="User account"
+            >
+              {currentUser?.avatar_url ? (
+                <img src={currentUser.avatar_url} alt={currentUser.name} className="w-full h-full object-cover" />
+              ) : (
+                currentUser ? currentUser.name.slice(0, 2).toUpperCase() : "CE"
+              )}
+            </button>
+            {userMenuOpen && currentUser && (
+              <div
+                className="absolute left-14 bottom-0 z-50 w-56 rounded-xl border border-border p-3 shadow-xl bg-card space-y-2.5 text-xs animate-in fade-in"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="pb-2 border-b border-border space-y-0.5">
+                  <p className="font-semibold text-foreground truncate">{currentUser.name}</p>
+                  <p className="text-[11px] text-muted-foreground truncate">{currentUser.email}</p>
+                  <span className="inline-block mt-1 text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                    {currentUser.provider}
+                  </span>
+                </div>
+                <button
+                  onClick={handleLogout}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors font-medium text-left"
+                >
+                  <LogOut size={14} />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            )}
           </div>
         </nav>
         <div className="workspace-frame">
@@ -576,12 +650,6 @@ function Workspace() {
                 </select>
                 <span className="text-xs text-muted-foreground">{meta?.record_count?.toLocaleString()} records</span>
                 <button className="upload-button" onClick={() => setSourcesOpen(true)}><BookOpen size={13} />Sources</button>
-                <label className="upload-button" title="Upload documents or images (PDF, Word, text, Markdown, CSV, JSON, PNG, JPG, WebP)">
-                  <Paperclip size={13} />
-                  {uploads.length ? `${uploads.length} doc${uploads.length > 1 ? "s" : ""}` : "Upload"}
-                  <input type="file" multiple hidden accept=".pdf,.docx,.txt,.md,.csv,.json,.log,.png,.jpg,.jpeg,.webp"
-                    onChange={(e) => { onUpload(e.target.files); e.target.value = ""; }} />
-                </label>
               <div className="header-actions">
                 <span className="session-usage" aria-label="Session usage" data-tokens={session.tokens} title="Conversation total; New chat resets it">
                   {session.tokens.toLocaleString("en-US")} tokens · {formatCost(session.cost)}
