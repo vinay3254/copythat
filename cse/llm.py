@@ -67,7 +67,8 @@ class LLMClient:
             "temperature": 0,
             "max_tokens": max_tokens,
         }
-        headers = {"Authorization": f"Bearer {self.settings.llm_key}"}
+        # No router response cache: every comparison must be a real model run.
+        headers = {"Authorization": f"Bearer {self.settings.llm_key}", "X-OmniRoute-No-Cache": "true"}
         url = f"{self.settings.llm_base_url.rstrip('/')}/v1/chat/completions"
         self.last_error = ""
         for attempt in range(self.retries + 1):
@@ -118,7 +119,8 @@ class LLMClient:
         body = dict(model=self.settings.answer_model, messages=messages, temperature=0,
                     max_tokens=self.settings.answer_max_tokens, stream=True,
                     stream_options={"include_usage": True})
-        headers = {"Authorization": f"Bearer {self.settings.llm_key}"}
+        # No router response cache: every comparison must be a real model run.
+        headers = {"Authorization": f"Bearer {self.settings.llm_key}", "X-OmniRoute-No-Cache": "true"}
         url = f"{self.settings.llm_base_url.rstrip('/')}/v1/chat/completions"
         self.last_error = ""
         text = ""

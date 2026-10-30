@@ -90,3 +90,15 @@ def test_chat_preserves_conversation_and_token_limit():
     llm = LLMClient(Settings(api_key='fake'), http=httpx.Client(transport=httpx.MockTransport(handler)))
     assert llm.chat(messages, 123) == 'ANSWER: done'
     assert seen['messages'] == messages and seen['max_tokens'] == 123
+
+
+def test_llm_requests_bypass_router_cache(records):
+    """Honest comparisons: a router must not answer from a response cache."""
+    seen = {}
+
+    def handler(req):
+        seen["h"] = req.headers.get("x-omniroute-no-cache")
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok [T-1]"}}]})
+
+    LLMClient(Settings(api_key="k"), http=httpx.Client(transport=httpx.MockTransport(handler))).answer("q", [Evidence(record=records[0])])
+    assert seen["h"] == "true"
