@@ -333,6 +333,11 @@ export function DetailsPanel({
 
         {data && tab === "Overview" && (
           <>
+            {data.result.latency_breakdown && <Section title="Latency">
+              <dl className="latency-breakdown">{Object.entries(data.result.latency_breakdown).map(([stage, seconds]) =>
+                <div key={stage}><dt>{stage === 'answer' ? 'Answer writing' : stage === 'retrieval' ? 'Retrieval' : 'Decisions'}</dt><dd>{seconds.toFixed(3)}s</dd></div>
+              )}</dl>
+            </Section>}
             <Section title="Usage">
               <UsageSplit usage={data.result.usage} />
             </Section>

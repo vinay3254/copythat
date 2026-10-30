@@ -13,6 +13,7 @@ import httpx
 
 from cse.config import Settings
 from cse.types import Evidence
+from cse.progress import emit
 
 _CITE = re.compile(r"\[([A-Za-z0-9_.:-]+)\]")
 
@@ -74,17 +75,7 @@ class LLMClient:
                 if resp.status_code == 200:
                     data = resp.json()
                     content = data["choices"][0]["message"]["content"] or ""
-                    usage = data.get("usage") or {}
-                    tokens_in = int(usage.get("prompt_tokens") or 0)
-                    tokens_out = int(usage.get("completion_tokens") or 0)
-                    cost = usage.get("cost")
-                    if cost is None:
-                        cost = (tokens_in * self.settings.llm_price_in +
-                                tokens_out * self.settings.llm_price_out) / 1_000_000
-                        self.estimated_calls += 1
-                    self.cost_usd += float(cost)
-                    self.tokens_in += tokens_in
-                    self.tokens_out += tokens_out
+                    self._record_usage(data.get("usage") or {})
                     return content
                 self.last_error = f"HTTP {resp.status_code}: {resp.text[:200]}"
                 if resp.status_code < 500 and resp.status_code != 429:
@@ -95,8 +86,87 @@ class LLMClient:
                 time.sleep(self.backoff * (attempt + 1))
         return ""
 
+    def _record_usage(self, usage):
+        tokens_in = int(usage.get("prompt_tokens") or 0)
+        tokens_out = int(usage.get("completion_tokens") or 0)
+        cost = usage.get("cost")
+        if cost is None:
+            cost = (tokens_in * self.settings.llm_price_in +
+                    tokens_out * self.settings.llm_price_out) / 1_000_000
+            self.estimated_calls += 1
+        self.cost_usd += float(cost)
+        self.tokens_in += tokens_in
+        self.tokens_out += tokens_out
+
+    def stream_answer(self, messages):
+        for attempt in range(self.retries + 1):
+            try:
+                return self._stream_answer_once(messages)
+            except httpx.HTTPStatusError:
+                if attempt < self.retries:
+                    time.sleep(self.backoff * (attempt + 1))
+        return ""
+
+    def _stream_answer_once(self, messages):
+        """Consume an OpenAI-compatible stream; accept ordinary JSON responses too.
+
+        Retry without stream only on an explicit unsupported-stream response, never
+        after text was emitted (which could duplicate an answer or its charges).
+        """
+        import json
+        body = dict(model=self.settings.answer_model, messages=messages, temperature=0,
+                    max_tokens=self.settings.answer_max_tokens, stream=True,
+                    stream_options={"include_usage": True})
+        headers = {"Authorization": f"Bearer {self.settings.llm_key}"}
+        url = f"{self.settings.llm_base_url.rstrip('/')}/v1/chat/completions"
+        self.last_error = ""
+        text = ""
+        usage = None
+        is_sse = False
+        try:
+            with self.http.stream("POST", url, json=body, headers=headers) as response:
+                if response.status_code in (400, 404, 405, 422):
+                    response.read()
+                    return self.chat(messages, self.settings.answer_max_tokens)
+                response.raise_for_status()
+                if 'text/event-stream' not in response.headers.get('content-type', ''):
+                    data = json.loads(response.read())
+                    self._record_usage(data.get('usage') or {})
+                    return data['choices'][0]['message']['content'] or ''
+                is_sse = True
+                done = False
+                for line in response.iter_lines():
+                    if not line.startswith('data:'):
+                        continue
+                    raw = line[5:].strip()
+                    if raw == '[DONE]':
+                        done = True
+                        break
+                    data = json.loads(raw)
+                    if data.get('error'):
+                        raise ValueError('Answer stream failed')
+                    if data.get('usage'):
+                        usage = data['usage']
+                    for item in data.get('choices', []):
+                        chunk = item.get('delta', {}).get('content') or ''
+                        if chunk:
+                            text += chunk
+                            emit('answer_delta', text=chunk)
+                if not done:
+                    raise ValueError('Answer stream ended early')
+                return text
+        except (httpx.HTTPError, ValueError, KeyError, IndexError) as exc:
+            self.last_error = f"HTTP {exc.response.status_code}" if isinstance(exc, httpx.HTTPStatusError) else type(exc).__name__
+            if isinstance(exc, httpx.HTTPStatusError) and (exc.response.status_code == 429 or exc.response.status_code >= 500):
+                raise  # status was checked before reading or emitting any text
+            return ''
+        finally:
+            if is_sse:
+                self._record_usage(usage or {})
+
     def answer(self, question: str, evidence: list[Evidence], note: str = "") -> tuple[str, list[str]]:
-        text = self.complete(SYSTEM_PROMPT, build_prompt(question, evidence, note))
+        text = self.stream_answer([{ "role": "system", "content": SYSTEM_PROMPT},
+                                   {"role": "user", "content": build_prompt(question, evidence, note)}])
         if not text:
             return "", []
         return text, parse_citations(text, {e.record.id for e in evidence})

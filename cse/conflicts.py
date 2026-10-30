@@ -18,10 +18,10 @@ Conflict = tuple[str, str, float]
 
 
 def find_conflicts(
-    jev: Decider, query: str, evidence: list[Evidence], top_n: int, trace: Trace
+    jev: Decider, query: str, evidence: list[Evidence], top_n: int, trace: Trace, extra_questions=None, extra_state="", assessment=None
 ) -> list[Conflict]:
     top = sorted(evidence, key=lambda e: e.p_support, reverse=True)[:top_n]
-    if len(top) < 2:
+    if len(top) < 2 and not extra_questions:
         return []
     state = "\n".join([f"Query: {query}", "Evidence:"] + [f"{i}. {e.record.render()}" for i, e in enumerate(top)])
     questions = {
@@ -32,13 +32,18 @@ def find_conflicts(
         )
         for i, j in combinations(range(len(top)), 2)
     }
-    answers = jev.decide(state, questions, trace, "conflicts")
+    answers = jev.decide(state + extra_state, {**questions, **(extra_questions or {})}, trace,
+                         "assessment" if extra_questions else "conflicts")
+    if assessment is not None:
+        assessment.update({k: v for k, v in answers.items() if k in (extra_questions or {})})
     out: list[Conflict] = []
     for name, ans in answers.items():
-        if ans.get("choice") == "contradict":
+        if name.startswith("pair_") and ans.get("choice") == "contradict":
             _, i, j = name.split("_")
             out.append((top[int(i)].record.id, top[int(j)].record.id, float(ans["probabilities"]["contradict"])))
     # contradiction strength has no ground-truth label, so it is logged as a score
+    if len(top) < 2:
+        return out
     trace.add("conflict", pairs=[{"a": a, "b": b, "contradiction_score": s} for a, b, s in out])
     return out
 

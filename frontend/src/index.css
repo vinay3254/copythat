@@ -3,6 +3,46 @@
 
 @custom-variant dark (&:is(.dark *));
 
+.splash-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background: var(--background);
+  color: var(--foreground);
+}
+.splash-reveal { width: 100%; height: 100svh; }
+.splash-caption {
+  position: absolute;
+  inset-inline: 24px;
+  top: calc(50% + min(23vw, 165px));
+  text-align: center;
+  pointer-events: none;
+}
+.splash-title { font-size: clamp(22px, 4vw, 28px); font-weight: 600; letter-spacing: -0.04em; }
+.splash-subtitle { margin-top: 8px; font-size: 14px; color: var(--muted-foreground); }
+.splash-skip {
+  position: absolute;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  font-size: 13px;
+  cursor: pointer;
+}
+.splash-skip:hover { background: var(--accent); }
+.splash-skip:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
+@media (max-height: 500px) {
+  .splash-caption { top: auto; bottom: 20px; inset-inline: 20px 140px; text-align: left; }
+  .splash-title { font-size: 20px; }
+}
+
 /* Brand palette: all component colours derive from these theme tokens. */
 :root {
   --radius: 0.75rem;
@@ -1270,3 +1310,13 @@
 .usage-split th:first-child { text-align: left; }
 .usage-split p { margin-top: 8px; }
 .usage-comparison { grid-column: 1 / -1; text-align: center; color: var(--muted-foreground); font-size: 12px; margin: -20px 0 24px; }
+
+.live-counter { font-size: 12px; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.live-answer { margin-top: 12px; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.session-usage { font-size: 11px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.latency-breakdown > div { display: flex; justify-content: space-between; font-size: 13px; padding-block: 3px; }
+@media (max-width: 640px) {
+  .app-header { flex-wrap: wrap; height: auto; min-height: 64px; gap: 8px; padding-block: 10px; }
+  .header-actions { flex-wrap: wrap; }
+  .session-usage { max-width: 100%; font-size: 10px; }
+}

@@ -85,6 +85,7 @@ class JevClient:
         self.cost_usd = 0.0
         self.tokens_in = 0
         self.tokens_out = 0
+        self.estimated_calls = 0
         self.last_failed = False
         self.disabled = False  # set when every key failed with an auth or credit error
         self.key_index = 0  # current key in settings.api_keys; advances on auth/credit errors
@@ -113,6 +114,8 @@ class JevClient:
                     answers = data["answers"]
                     usage = data.get("usage") or {}
                     cost = float(usage.get("cost") or 0.0)
+                    if usage.get("cost") is None:
+                        self.estimated_calls += 1
                     self.tokens_in += int(usage.get("input_tokens") or 0)
                     self.tokens_out += int(usage.get("output_tokens") or 0)
                     self.cost_usd += cost
@@ -177,6 +180,10 @@ class ResilientDecider:
     @property
     def cost_usd(self) -> float:
         return self.primary.cost_usd + self.backup.cost_usd
+
+    @property
+    def estimated_calls(self):
+        return getattr(self.primary, "estimated_calls", 0) + getattr(self.backup, "estimated_calls", 0)
 
     @property
     def tokens_in(self) -> int:

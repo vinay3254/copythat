@@ -10,7 +10,7 @@ export type Action =
   "answered" | "answered_with_conflict" | "clarify" | "withheld";
 
 export interface Usage {
-  decision: { tokens_in: number; tokens_out: number; cost_usd: number };
+  decision: { tokens_in: number; tokens_out: number; cost_usd: number; estimated?: boolean };
   answer: { tokens_in: number; tokens_out: number; cost_usd: number; estimated: boolean };
   total_tokens: number;
   total_cost_usd: number;
@@ -26,6 +26,7 @@ export interface Result {
   budget: number;
   cost_usd: number;
   usage: Usage;
+  latency_breakdown?: Record<string, number>;
   latency_s: number;
   trace_id: string;
 }
@@ -138,3 +139,53 @@ export const OUTCOME: Record<Action, { label: string; tone: string }> = {
   clarify: { label: "Needs clarification", tone: "text-warn bg-warn/15" },
   withheld: { label: "Not enough evidence", tone: "text-bad bg-bad/10" },
 };
+
+export interface ProgressEvent {
+  system: "engine" | "llm_sql";
+  name?: string;
+  text?: string;
+  total_tokens?: number;
+  total_cost_usd?: number;
+  decision?: Usage["decision"];
+  answer?: Usage["answer"];
+}
+
+// POST is used because the question belongs in the request body. Decode across
+// arbitrary byte/frame boundaries and require a terminal event before success.
+export async function askStream(
+  body: { question: string; budget: number; mode: Mode },
+  progress: (event: string, data: ProgressEvent) => void,
+): Promise<AskResponse | CompareResponse> {
+  const response = await fetch('/api/ask/stream', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body), signal: AbortSignal.timeout(180_000),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.body) throw new Error('Streaming is unavailable');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      let boundary: RegExpExecArray | null;
+      while ((boundary = /\r?\n\r?\n/.exec(buffer))) {
+        const frame = buffer.slice(0, boundary.index);
+        buffer = buffer.slice(boundary.index + boundary[0].length);
+        const lines = frame.split(/\r?\n/);
+        const event = lines.find(line => line.startsWith('event:'))?.slice(6).trim() || 'message';
+        const raw = lines.filter(line => line.startsWith('data:')).map(line => line.slice(5).trimStart()).join('\n');
+        if (!raw) continue;
+        const data = JSON.parse(raw);
+        if (event === 'error') throw new Error(data.error || 'Search failed');
+        if (event === 'done') return data;
+        progress(event, data);
+      }
+      if (done) throw new Error('Connection closed before the answer finished');
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}

@@ -73,6 +73,7 @@ Action = Literal["answered", "clarify", "withheld", "answered_with_conflict"]
 
 
 class TokenUsage(BaseModel):
+    estimated: bool = False
     tokens_in: int = 0
     tokens_out: int = 0
     cost_usd: float = 0.0
@@ -101,5 +102,6 @@ class Result(BaseModel):
     budget: int = 0
     cost_usd: float = 0.0
     usage: Usage = Field(default_factory=Usage)
+    latency_breakdown: dict[str, float] = Field(default_factory=dict)
     latency_s: float = 0.0
     trace_id: str | None = None

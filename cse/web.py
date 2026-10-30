@@ -15,6 +15,8 @@ from __future__ import annotations
 import argparse
 import json
 import mimetypes
+import threading
+import copy
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -59,6 +61,7 @@ class WebApp:
         self.today = today
         self.priors_path = settings.report_dir / "priors.json"
         self.priors = SourcePriors.load(self.priors_path)
+        self.state_lock = threading.RLock()
         self.runs: dict[str, dict] = {}  # trace_id -> sources searched and cited, for feedback
         self.jev_disabled = False
         data_dir = getattr(connector, "data_dir", Path("data/mock"))
@@ -89,6 +92,10 @@ class WebApp:
             for s in self.connector.sources()
         ]
 
+    def _prior_snapshot(self):
+        with self.state_lock:
+            return copy.deepcopy(self.priors)
+
     def _system(self, name: str, adaptive: bool):
         decider, llm = self.make_decider(), self.make_llm()
         if name == "llm_sql":
@@ -97,12 +104,12 @@ class WebApp:
             return SQLAgent(self.connector, llm, self.settings), decider
         if name == "engine":
             return Engine(self.connector, decider, llm, self.combiner, self.settings, self.today,
-                          priors=self.priors if adaptive else None), decider
+                          priors=self._prior_snapshot() if adaptive else None), decider
         if name == "B1":
             return make_b1(self.connector, decider, llm, self.combiner, self.settings, self.today), decider
         return NaiveBaseline(self.connector, llm, self.settings), decider
 
-    def ask(self, question: str, budget: int | None = None, compare: list[str] | None = None, adaptive: bool = False, mode: str = "engine") -> dict:
+    def ask(self, question: str, budget: int | None = None, compare: list[str] | None = None, adaptive: bool = False, mode: str = "engine", progress=None) -> dict:
         if mode not in ("engine", "llm_sql", "compare"):
             raise ValueError("Invalid mode")
         names = ["engine", "llm_sql"] if mode == "compare" else [mode]
@@ -112,7 +119,10 @@ class WebApp:
 
         def run(name: str):
             system, decider = self._system(name, adaptive)
-            result, trace = system.run(question, budget)
+            def notify(event, payload):
+                if progress:
+                    progress(event, {**payload, "system": name})
+            result, trace = system.run(question, budget, progress=notify) if progress else system.run(question, budget)
             primary = getattr(decider, "primary", None)
             return result, trace, bool(primary is not None and primary.disabled)
 
@@ -130,7 +140,10 @@ class WebApp:
         records = getattr(self.connector, "records", {})
         searched = list(dict.fromkeys(e["source"] for e in trace.of_type("retrieve")))
         cited_sources = [records[c].source for c in result.citations if c in records]
-        self.runs[trace.id] = {"searched": searched, "cited_sources": cited_sources}
+        with self.state_lock:
+            self.runs[trace.id] = {"searched": searched, "cited_sources": cited_sources}
+            while len(self.runs) > 1000:
+                self.runs.pop(next(iter(self.runs)))
         amb = trace.of_type("ambiguity")
         response = {
             "mode": mode,
@@ -154,15 +167,16 @@ class WebApp:
         if gold:
             expected = set(gold["gold_evidence"])
             response["gold"] = {"expected_action": gold["expected_action"], "answer": gold["answer"],
-                                "correct_citations": set(result.citations) == expected}
+                                "correct_citations": (result.action == gold["expected_action"] if gold["expected_action"] in ("clarify", "withheld") else set(result.citations) == expected)}
         return response
 
     def feedback(self, trace_id: str, helpful: bool) -> dict:
         run = self.runs.get(trace_id)
         if run is None:
             raise KeyError(trace_id)
-        self.priors.feedback(run["searched"], run["cited_sources"], helpful)
-        self.priors.save(self.priors_path)
+        with self.state_lock:
+            self.priors.feedback(run["searched"], run["cited_sources"], helpful)
+            self.priors.save(self.priors_path)
         return {"ok": True, "priors": self._priors()}
 
     def trace(self, trace_id: str) -> dict:
@@ -219,7 +233,7 @@ def make_handler(app: WebApp, static_dir: Path):
                 body = self._body()
             except (ValueError, json.JSONDecodeError):
                 return self._json(400, {"error": "invalid JSON"})
-            if self.path == "/api/ask":
+            if self.path in ("/api/ask", "/api/ask/stream"):
                 question = str(body.get("question", "")).strip()
                 if not question or len(question) > MAX_QUESTION:
                     return self._json(400, {"error": f"question must be 1-{MAX_QUESTION} characters"})
@@ -229,6 +243,36 @@ def make_handler(app: WebApp, static_dir: Path):
                 if mode in ("llm_sql", "compare") and not hasattr(app.connector, "connect"):
                     return self._json(400, {"error": "Standard LLM requires the company dataset"})
                 compare = [str(c) for c in body.get("compare", [])][:2]
+                if self.path.endswith('/stream'):
+                    try:
+                        budget = body.get('budget')
+                        if budget is not None:
+                            budget = int(budget)
+                    except (TypeError, ValueError):
+                        return self._json(400, {"error": "invalid budget"})
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
+                    self.send_header('Cache-Control', 'no-cache')
+                    self.send_header('Connection', 'close')
+                    self.end_headers()
+                    self.close_connection = True
+                    write_lock = threading.Lock()
+                    def send(event, payload):
+                        data = f"event: {event}\ndata: {json.dumps(payload, default=str)}\n\n".encode()
+                        with write_lock:
+                            self.wfile.write(data)
+                            self.wfile.flush()
+                    try:
+                        out = app.ask(question, budget, compare, bool(body.get('adaptive')), mode=mode, progress=send)
+                        send('done', out)
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
+                    except Exception:
+                        try:
+                            send('error', {"error": "The search could not finish. Please try again."})
+                        except (BrokenPipeError, ConnectionResetError):
+                            pass
+                    return
                 try:
                     return self._json(200, app.ask(question, body.get("budget"), compare, bool(body.get("adaptive")), mode=mode))
                 except Exception as exc:  # report, don't crash the server mid-demo

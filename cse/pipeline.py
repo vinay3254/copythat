@@ -7,15 +7,17 @@ from __future__ import annotations
 import time
 from datetime import date
 
+from cse.clarification import clarifying_question, readable_text
 from cse.calibrate import Combiner
 from cse.config import Settings
 from cse.conflicts import Conflict, find_conflicts, resolve
 from cse.connectors.base import Connector
 from cse.connectors.budget import BudgetedConnector, BudgetExceeded
 from cse.jev import Decider, noul
-from cse.ranking import check_ambiguity, rank_sources
+from cse.ranking import check_ambiguity, rank_sources, route_sources
 from cse.scoring import mark_superseded, score_evidence
 from cse.trace import Trace
+from cse.progress import observe_client, observe_run, latency_breakdown, emit
 from cse.usage import snapshot, usage_delta
 from cse.types import Evidence, Result, Source
 
@@ -44,8 +46,8 @@ class Engine:
         priors=None,
     ) -> None:
         self.connector = connector
-        self.jev = jev
-        self.llm = llm
+        self.jev = observe_client(jev, "decision")
+        self.llm = observe_client(llm, "answer")
         self.combiner = combiner
         self.settings = settings
         self.today = today or date.today()
@@ -55,12 +57,12 @@ class Engine:
 
     # ---- stages -------------------------------------------------------
 
-    def _order(self, query: str, sources: list[Source], trace: Trace) -> tuple[list[Source], dict[str, float]]:
+    def _order(self, query: str, sources: list[Source], trace: Trace, routing=None) -> tuple[list[Source], dict[str, float]]:
         if not self.rank:
             order = sorted(sources, key=lambda s: s.name)
             trace.add("order", mode="fixed_round_robin", sources=[s.name for s in order])
             return order, {}
-        ranked = rank_sources(self.jev, query, sources, trace)
+        ranked = rank_sources(self.jev, query, sources, trace, answers=routing)
         if self.priors is not None:
             rank_event = trace.of_type("rank")[-1]
             rows = []
@@ -99,17 +101,22 @@ class Engine:
 
     # ---- main loop ----------------------------------------------------
 
+    @observe_run
     def run(self, question: str, budget: int | None = None) -> tuple[Result, Trace]:
         s = self.settings
         budget = s.budget if budget is None else budget
         trace = Trace(question, self.name)
-        conn = BudgetedConnector(self.connector, budget, s.budget_unit, s.token_limit, trace)
+        conn = BudgetedConnector(observe_client(self.connector, "retrieval"), budget, s.budget_unit, s.token_limit, trace)
         usage0 = (snapshot(self.jev), snapshot(self.llm))
         t0 = time.perf_counter()
         sources = conn.sources()
         by_name = {src.name: src for src in sources}
 
         def finish(action: str, answer: str, citations: list[str] | None = None, explanation: str = ""):
+            if action == "clarify":
+                answer = readable_text(answer, getattr(self.connector, "records", {}))
+            if action in ("clarify", "withheld"):
+                emit("answer_delta", text=answer)
             trace.add("answer", action=action, text=answer, citations=citations or [])
             usage = usage_delta(usage0, self.jev, self.llm)
             result = Result(
@@ -122,19 +129,26 @@ class Engine:
                 budget=budget,
                 usage=usage,
                 cost_usd=usage.total_cost_usd,
+                latency_breakdown=latency_breakdown(),
                 latency_s=round(time.perf_counter() - t0, 3),
                 trace_id=trace.id,
             )
+            trace.add("latency_breakdown", **result.latency_breakdown)
             trace.add("result", **result.model_dump(exclude={"question"}))
             trace.save(s.trace_dir)
             return result, trace
 
         # 1. ambiguity, before spending budget
-        if check_ambiguity(self.jev, question, trace) >= s.ambiguity_threshold:
+        routing = None
+        if self.rank:
+            p_amb, routing = route_sources(self.jev, question, sources, trace)
+        else:
+            p_amb = check_ambiguity(self.jev, question, trace)
+        if p_amb >= s.ambiguity_threshold:
             return finish("clarify", self.llm.clarify(question, []))
 
         # 2. source selection before retrieval
-        order, probs = self._order(question, sources, trace)
+        order, probs = self._order(question, sources, trace, routing)
 
         # 3. budgeted retrieval loop; each pass searches deeper
         evidence: dict[str, Evidence] = {}
@@ -185,7 +199,17 @@ class Engine:
                 )
 
                 losers, unresolved = {}, []
-                for c in find_conflicts(self.jev, question, accepted, s.conflict_top_n, trace):
+                assessment = {}
+                texts = " ".join(e.record.text for e in accepted)
+                checks = {
+                    "sufficient": noul(SUFFICIENT, meta={"query": question, "text": texts}),
+                    "underspecified": noul(UNDERSPECIFIED, meta={"query": question, "text": texts}),
+                } if accepted else None
+                check_state = "\n" + "\n".join(
+                    [f"Today: {self.today.isoformat()}", "Accepted evidence:"] + [e.record.render() for e in accepted])
+                conflicts = find_conflicts(self.jev, question, accepted, s.conflict_top_n, trace,
+                                          checks, check_state, assessment)
+                for c in conflicts:
                     winner = resolve(c, evidence, s.conflict_margin)
                     if winner is None:
                         unresolved.append(c)
@@ -198,7 +222,15 @@ class Engine:
                     reverse=True,
                 )
 
-                p_suf, p_under = self._check(question, usable, unresolved, trace)
+                if conflicts:
+                    # Resolution may remove evidence, or leave contradictions. Never
+                    # reuse a sufficiency judgment made on a different evidence set.
+                    p_suf, p_under = self._check(question, usable, unresolved, trace)
+                elif assessment:
+                    p_suf = float(assessment["sufficient"]["noul"])
+                    p_under = float(assessment["underspecified"]["noul"])
+                else:
+                    p_suf, p_under = 0.0, 0.0
                 rnd.update(
                     p_sufficient=p_suf,
                     p_underspecified=p_under,
@@ -208,8 +240,7 @@ class Engine:
                 if p_under >= s.underspecified_threshold:
                     rnd["decision"] = "clarify: query underspecified"
                     trace.end()
-                    readings = sorted({e.record.topic or e.record.text[:40] for e in usable})
-                    return finish("clarify", self.llm.clarify(question, readings), [e.record.id for e in usable])
+                    return finish("clarify", clarifying_question([e.record for e in usable]), [e.record.id for e in usable])
                 searched_n = len({e["source"] for e in trace.of_type("retrieve")})
                 need = min(s.min_sources_before_stop, len(order))
                 if p_suf >= s.sufficiency_threshold and not unresolved and searched_n >= need:

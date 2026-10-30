@@ -13,7 +13,7 @@ def usage_delta(before, decision, answer) -> Usage:
     for start, client in zip(before, (decision, answer)):
         parts.append(tuple(end - old for old, end in zip(start, snapshot(client))))
     d, a = parts
-    decision_usage = TokenUsage(tokens_in=d[0], tokens_out=d[1], cost_usd=round(d[2], 12))
+    decision_usage = TokenUsage(tokens_in=d[0], tokens_out=d[1], cost_usd=round(d[2], 12), estimated=d[3] > 0)
     answer_usage = AnswerUsage(tokens_in=a[0], tokens_out=a[1], cost_usd=round(a[2], 12), estimated=a[3] > 0)
     return Usage(decision=decision_usage, answer=answer_usage,
                  total_tokens=sum(d[:2]) + sum(a[:2]),

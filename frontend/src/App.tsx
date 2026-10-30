@@ -5,8 +5,9 @@ import {
   useReducedMotion,
 } from "motion/react";
 import { ModeSwitch, MODE_LABELS, SPRING } from "@/components/ModeSwitch";
-import { AnswerMetrics, UsageComparison } from "@/components/AnswerMetrics";
-import { useEffect, useRef, useState } from "react";
+import { AnswerMetrics, UsageComparison, Count } from "@/components/AnswerMetrics";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { SplashScreen } from "@/components/SplashScreen";
 import {
   ArrowDown,
   ArrowUpRight,
@@ -35,6 +36,8 @@ import { DetailsPanel } from "@/components/DetailsPanel";
 import { AssistantOrb } from "@/components/AssistantOrb";
 import {
   api,
+  askStream,
+  type ProgressEvent,
   OUTCOME,
   type AskResponse,
   type Meta,
@@ -53,14 +56,6 @@ type Msg =
 
 const EFFORTS = ["Low", "Medium", "Max Effort"];
 const BUDGET: Record<string, number> = { Low: 3, Medium: 6, "Max Effort": 10 };
-const STAGES = [
-  "Checking the question",
-  "Ranking sources",
-  "Searching your knowledge",
-  "Scoring evidence",
-  "Checking for conflicts",
-  "Writing the answer",
-];
 const EXAMPLE_ICONS = [
   Layers,
   FileText,
@@ -128,44 +123,32 @@ function AnswerText({
     </p>
   );
 }
-function Pending({ mode }: { mode: "engine" | "llm_sql" }) {
+type Live = { stage: string; tokens: number; cost: number; text: string };
+const EMPTY_LIVE: Live = { stage: "Checking the question", tokens: 0, cost: 0, text: "" };
+function Pending({ mode, live = EMPTY_LIVE }: { mode: "engine" | "llm_sql"; live?: Live }) {
   const [elapsed, setElapsed] = useState(0);
-  const [stage, setStage] = useState(0);
   useEffect(() => {
-    const clock = setInterval(() => setElapsed((n) => n + 0.1), 100);
-    const timer = setInterval(
-      () => setStage((n) => (n + 1) % STAGES.length),
-      2400,
-    );
-    return () => {
-      clearInterval(timer);
-      clearInterval(clock);
-    };
+    const clock = setInterval(() => setElapsed(n => n + .1), 100);
+    return () => clearInterval(clock);
   }, []);
   return (
     <div className="pending-state loading-shimmer" role="status">
       <AssistantOrb small />
-      <div>
-        <span className="text-sm">
-          {mode === "llm_sql"
-            ? [
-                "Reading database schema",
-                "Planning SQL queries",
-                "Querying the database",
-                "Writing the answer",
-              ][stage % 4]
-            : STAGES[stage]}
-          <span className="loading-dots">…</span>
-        </span>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {MODE_LABELS[mode]} · {elapsed.toFixed(1)}s elapsed
+      <div className="min-w-0">
+        <span className="text-sm">{displayText(live.stage)}…</span>
+        <p className="live-counter" aria-label={`${MODE_LABELS[mode]} live usage`} data-tokens={live.tokens}>
+          <Count value={live.tokens} /> tokens · $<Count value={live.cost} digits={8} />
         </p>
+        <p className="mt-1 text-xs text-muted-foreground">{MODE_LABELS[mode]} · {elapsed.toFixed(1)}s elapsed</p>
+        {live.text && <p className="live-answer whitespace-pre-wrap">{displayText(live.text)}</p>}
       </div>
     </div>
   );
 }
 
 export default function App() {
+  const [showSplash, setShowSplash] = useState(true);
+  const finishSplash = useCallback(() => setShowSplash(false), []);
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState<Mode>(() => {
     try {
@@ -189,6 +172,8 @@ export default function App() {
   const [metaError, setMetaError] = useState(false);
   const [serviceDisabled, setServiceDisabled] = useState<boolean | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
+  const [live, setLive] = useState<Partial<Record<"engine" | "llm_sql", Live>>>({});
+  const [session, setSession] = useState({ tokens: 0, cost: 0 });
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -256,6 +241,8 @@ export default function App() {
   function newChat() {
     if (busyRef.current) return;
     setMessages([]);
+    setSession({ tokens: 0, cost: 0 });
+    setLive({});
     setSelected(null);
     setPanelOpen(false);
     setFocus(null);
@@ -266,6 +253,7 @@ export default function App() {
     if (!q || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
+    setLive({});
     const userId = nextId.current++,
       pendingId = nextId.current++;
     setMessages((m) => [
@@ -274,11 +262,33 @@ export default function App() {
       { id: pendingId, role: "pending", mode },
     ]);
     try {
-      const data = await api.ask({
+      const recorded: Record<string, { tokens: number; cost: number }> = {};
+      function account(system: string, tokens: number, cost: number) {
+        const old = recorded[system] || { tokens: 0, cost: 0 };
+        recorded[system] = { tokens, cost };
+        setSession(s => ({ tokens: s.tokens + tokens - old.tokens, cost: s.cost + cost - old.cost }));
+      }
+      function progress(event: string, data: ProgressEvent) {
+        if (data.system !== 'engine' && data.system !== 'llm_sql') return;
+        if (event === 'usage') account(data.system, data.total_tokens || 0, data.total_cost_usd || 0);
+        setLive(previous => {
+          const value = previous[data.system] || EMPTY_LIVE;
+          return { ...previous, [data.system]: {
+            ...value,
+            ...(event === 'stage' ? { stage: data.name || value.stage } : {}),
+            ...(event === 'usage' ? { tokens: data.total_tokens || 0, cost: data.total_cost_usd || 0 } : {}),
+            ...(event === 'answer_delta' ? { text: value.text + (data.text || '') } : {}),
+          }};
+        });
+      }
+      const data = await askStream({
         question: q,
         budget: BUDGET[effort] ?? 6,
         mode,
-      });
+      }, progress);
+      for (const response of "engine" in data ? [data.engine, data.llm_sql] : [data]) {
+        account(response.mode, response.result.usage.total_tokens, response.result.usage.total_cost_usd);
+      }
       setMessages((m) =>
         m.map((x) =>
           x.id === pendingId
@@ -377,7 +387,7 @@ export default function App() {
               ? "Matches expected answer"
               : "Differs from expected"}
             <span>Expected: {displayText(data.gold.answer)}</span>
-            <small>Based on outcome and exact gold citations.</small>
+            <small>{data.gold.expected_action === "answered" ? "Based on outcome and exact gold citations." : "Based on the expected outcome."}</small>
           </p>
         )}
         <div className="answer-actions">
@@ -447,6 +457,8 @@ export default function App() {
       onChange={setDraft}
     />
   );
+
+  if (showSplash) return <SplashScreen dark={dark} onComplete={finishSplash} />;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -521,6 +533,9 @@ export default function App() {
               </div>
               <ModeSwitch mode={mode} onChange={changeMode} />
               <div className="header-actions">
+                <span className="session-usage" aria-label="Session usage" data-tokens={session.tokens} title="Conversation total; New chat resets it">
+                  {session.tokens.toLocaleString("en-US")} tokens · ${session.cost.toFixed(8)}
+                </span>
                 <span
                   className={cn("service-status", limited && "limited")}
                   role="status"
@@ -696,11 +711,11 @@ export default function App() {
                             className="compare-grid"
                             key={message.id}
                           >
-                            <Pending mode="llm_sql" />
-                            <Pending mode="engine" />
+                            <Pending mode="llm_sql" live={live.llm_sql} />
+                            <Pending mode="engine" live={live.engine} />
                           </motion.div>
                         ) : (
-                          <Pending key={message.id} mode={message.mode} />
+                          <Pending key={message.id} mode={message.mode} live={live[message.mode]} />
                         );
                       if (message.role === "error")
                         return (

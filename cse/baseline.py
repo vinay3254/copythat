@@ -16,6 +16,7 @@ from cse.connectors.base import Connector
 from cse.connectors.budget import BudgetedConnector, BudgetExceeded
 from cse.pipeline import Engine
 from cse.trace import Trace
+from cse.progress import observe_client, observe_run, latency_breakdown, emit
 from cse.usage import snapshot, usage_delta
 from cse.types import Evidence, Result
 
@@ -27,14 +28,15 @@ def make_b1(connector: Connector, jev, llm, combiner: Combiner, settings: Settin
 class NaiveBaseline:
     def __init__(self, connector: Connector, llm, settings: Settings) -> None:
         self.connector = connector
-        self.llm = llm
+        self.llm = observe_client(llm, "answer")
         self.settings = settings
 
+    @observe_run
     def run(self, question: str, budget: int | None = None) -> tuple[Result, Trace]:
         s = self.settings
         budget = s.budget if budget is None else budget
         trace = Trace(question, "B0")
-        conn = BudgetedConnector(self.connector, budget, s.budget_unit, s.token_limit, trace)
+        conn = BudgetedConnector(observe_client(self.connector, "retrieval"), budget, s.budget_unit, s.token_limit, trace)
         usage0 = (snapshot(None), snapshot(self.llm))
         t0 = time.perf_counter()
         order = sorted(conn.sources(), key=lambda src: src.name)
@@ -65,7 +67,8 @@ class NaiveBaseline:
             calls_used=conn.calls,
             budget=budget,
             usage=usage, cost_usd=usage.total_cost_usd,
-            latency_s=round(time.perf_counter() - t0, 3),
+            latency_breakdown=latency_breakdown(),
+                latency_s=round(time.perf_counter() - t0, 3),
             trace_id=trace.id,
         )
         trace.add("result", **result.model_dump(exclude={"question"}))

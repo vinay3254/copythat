@@ -8,6 +8,11 @@ from cse.jev import FakeJev, JevClient, choice, noul, score
 from cse.trace import Trace
 
 
+@pytest.fixture(autouse=True)
+def isolated_fallback_keys(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_FALLBACK_KEYS", raising=False)
+
+
 def _client(handler):
     s = Settings(api_key="k")
     return JevClient(s, http=httpx.Client(transport=httpx.MockTransport(handler)), backoff=0)
