@@ -28,6 +28,8 @@ class Settings:
         default_factory=lambda: os.getenv("LLM_BASE_URL", "https://openrouter.ai/api")
     )
     # model that reads uploaded images (must accept image input); explicit, because auto-routing may pick a text-only provider
+    # largest prompt the long-context mode may send (the answer model's context window, with headroom)
+    long_context_max_tokens: int = field(default_factory=lambda: int(os.getenv("LONG_CONTEXT_MAX_TOKENS", "900000")))
     vision_model: str = field(default_factory=lambda: os.getenv("VISION_MODEL", "agy/gemini-3.5-flash-lite"))
     llm_api_key: str = field(default_factory=lambda: os.getenv("LLM_API_KEY", ""), repr=False)
     # USD per million tokens, used only when the endpoint omits cost.
