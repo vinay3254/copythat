@@ -154,6 +154,7 @@ class Engine:
                     "support",
                     p_support={e.record.id: round(e.p_support, 4) for e in everything},
                     superseded={e.record.id: e.superseded_by for e in everything if e.superseded_by},
+                    features={e.record.id: [round(v, 4) for v in e.features()] for e in everything},
                 )
 
                 losers, unresolved = {}, []

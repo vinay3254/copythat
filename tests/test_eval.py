@@ -1,0 +1,49 @@
+import json
+from datetime import date
+from pathlib import Path
+
+from cse.eval import action_correct, build_systems, evidence_pr, run_all
+from cse.config import Settings
+from cse.connectors.mock import MockConnector
+from cse.heuristic import HeuristicDecider
+from cse.jev import FakeJev
+from cse.llm import FakeLLM
+from cse.types import Result
+from tests.test_pipeline import cite_all, make_jev
+
+
+def test_evidence_pr():
+    assert evidence_pr(["A", "B"], ["A"]) == (0.5, 1.0)
+    assert evidence_pr([], []) == (1.0, 1.0)
+    assert evidence_pr([], ["A"]) == (0.0, 0.0)
+
+
+def test_action_correct_conflict_counts_as_answered():
+    r = Result(question="q", action="answered_with_conflict", answer="a")
+    assert action_correct(r, "answered")
+    assert not action_correct(r, "withheld")
+
+
+def _run(tmp_path):
+    s = Settings()
+    s.trace_dir = tmp_path / "traces"
+    judge = FakeJev(lambda n, q: {"type": "noul", "noul": 0.9})
+    systems = build_systems(["all"], MockConnector(), make_jev(), HeuristicDecider(), FakeLLM(cite_all), s,
+                            date(2026, 10, 30))
+    questions = json.loads(Path("data/mock/questions.json").read_text())
+    return run_all(systems, questions, 6, judge, tmp_path)
+
+
+def test_evaluate_all_writes_report(tmp_path):
+    _run(tmp_path)
+    md = (tmp_path / "results.md").read_text()
+    for name in ("B0", "B1", "engine-heuristic", "engine"):
+        assert f"| {name} |" in md
+
+
+def test_calibration_report_covers_every_probability(tmp_path):
+    _run(tmp_path)
+    md = (tmp_path / "calibration.md").read_text()
+    for key in ("p_useful", "p_ambiguous", "p_support", "p_sufficient", "p_underspecified"):
+        assert key in md
+    assert "Scores (no label)" in md
