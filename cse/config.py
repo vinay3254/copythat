@@ -40,8 +40,8 @@ class Settings:
     dataset: str = field(default_factory=lambda: os.getenv("CSE_DATASET", "company" if Path("data/company.db").exists() else "mock"))
 
     def __post_init__(self):
-        if self.dataset not in ("mock", "company"):
-            raise ValueError("CSE_DATASET must be mock or company")
+        if self.dataset not in ("mock", "company", "company_large"):
+            raise ValueError("CSE_DATASET must be mock, company or company_large")
 
     # retrieval
     top_k: int = 4
@@ -67,6 +67,12 @@ class Settings:
     @property
     def llm_key(self) -> str:
         return self.llm_api_key or self.api_key
+
+    @property
+    def api_keys(self) -> list[str]:
+        """Primary OpenRouter key, then fallbacks (OPENROUTER_FALLBACK_KEYS, comma-separated)."""
+        extra = os.getenv("OPENROUTER_FALLBACK_KEYS", "").split(",")
+        return list(dict.fromkeys(k.strip() for k in [self.api_key, *extra] if k.strip()))
 
 
 def load() -> Settings:

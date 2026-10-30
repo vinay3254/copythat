@@ -123,3 +123,28 @@ def test_resilient_uses_primary_when_healthy():
     d = ResilientDecider(primary, FakeJev(lambda n, q: {"type": "noul", "noul": 0.9}))
     assert d.decide("s", {"q": noul("x")})["q"]["noul"] == 0.3
     assert d.fallbacks == 0
+
+
+def test_switches_to_fallback_key_on_credit_error(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_FALLBACK_KEYS", "k2, k3")
+    seen = []
+
+    def handler(req):
+        key = req.headers["authorization"].split()[-1]
+        seen.append(key)
+        if key in ("k", "k2"):
+            return httpx.Response(402, json={"error": {"message": "Insufficient credits"}})
+        return httpx.Response(200, json={"answers": {"q": {"type": "noul", "noul": 0.7}}, "usage": {}})
+
+    c = _client(handler)
+    assert c.decide("s", {"q": noul("x")})["q"]["noul"] == 0.7
+    assert seen == ["k", "k2", "k3"] and not c.disabled
+    c.decide("s", {"q": noul("x")})
+    assert seen[-1] == "k3"  # stays on the working key
+
+
+def test_disabled_only_when_every_key_fails(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_FALLBACK_KEYS", "k2")
+    c = _client(lambda req: httpx.Response(402, json={}))
+    c.decide("s", {"q": noul("x")})
+    assert c.disabled

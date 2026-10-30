@@ -86,7 +86,8 @@ class JevClient:
         self.tokens_in = 0
         self.tokens_out = 0
         self.last_failed = False
-        self.disabled = False  # set on auth or credit errors; retrying cannot help
+        self.disabled = False  # set when every key failed with an auth or credit error
+        self.key_index = 0  # current key in settings.api_keys; advances on auth/credit errors
 
     def decide(
         self, state: Any, questions: Questions, trace: Trace | None = None, purpose: str = ""
@@ -98,11 +99,13 @@ class JevClient:
                 name: {k: v for k, v in q.items() if k != "meta"} for name, q in questions.items()
             },
         }
-        headers = {"Authorization": f"Bearer {self.settings.api_key}"}
+        keys = self.settings.api_keys or [""]
         url = f"{self.settings.base_url}/alpha/decisions"
         error = ""
         self.last_failed = False
-        for attempt in range(self.retries + 1 if not self.disabled else 0):
+        attempt = 0
+        while not self.disabled and attempt <= self.retries:
+            headers = {"Authorization": f"Bearer {keys[min(self.key_index, len(keys) - 1)]}"}
             try:
                 resp = self.http.post(url, json=body, headers=headers)
                 if resp.status_code == 200:
@@ -117,6 +120,11 @@ class JevClient:
                     return answers
                 error = f"HTTP {resp.status_code}: {resp.text[:200]}"
                 if resp.status_code in (401, 402, 403):
+                    if self.key_index + 1 < len(keys):
+                        self.key_index += 1  # this key is out: try the next fallback key
+                        if trace is not None:
+                            trace.add("key_switch", purpose=purpose, to_key=self.key_index)
+                        continue
                     self.disabled = True
                 if resp.status_code < 500 and resp.status_code != 429:
                     break  # client error: retrying will not help
@@ -124,6 +132,7 @@ class JevClient:
                 error = repr(exc)
             if attempt < self.retries:
                 time.sleep(self.backoff * (attempt + 1))
+            attempt += 1
         self.last_failed = True
         if self.disabled and not error:
             error = "Jev disabled after an earlier auth or credit error"
