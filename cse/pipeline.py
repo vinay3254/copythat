@@ -179,7 +179,12 @@ class Engine:
                 )
 
                 p_suf, p_under = self._check(question, usable, unresolved, trace)
-                rnd.update(p_sufficient=p_suf, p_underspecified=p_under)
+                rnd.update(
+                    p_sufficient=p_suf,
+                    p_underspecified=p_under,
+                    losers=dict(losers),
+                    unresolved=[[a, b] for a, b, _ in unresolved],
+                )
                 if p_under >= s.underspecified_threshold:
                     rnd["decision"] = "clarify: query underspecified"
                     trace.end()

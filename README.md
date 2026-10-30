@@ -472,7 +472,7 @@ python -m cse.pipeline "Why is login slow?" --budget 6
 # run evaluation: engine vs baseline
 python -m cse.eval --system all --budget 6
 
-# optional UI
+# demo UI: ask questions, see source ranking, evidence scores, baseline comparison, full trace
 streamlit run app.py
 
 # run the engine as an MCP server
