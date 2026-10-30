@@ -217,6 +217,12 @@ class Engine:
         notes += [f"{old} is outdated, superseded by {new}" for old, new in stale.items()]
         note = " ".join([note] + notes).strip()
         text, cites = self.llm.answer(question, usable, note)
+        if not text:
+            error = getattr(self.llm, "last_error", "") or "empty response"
+            trace.add("llm_error", error=error)
+            return finish("withheld", f"Answer generation failed ({error[:80]}); evidence was found: "
+                          + ", ".join(e.record.id for e in usable) + ".",
+                          explanation=self._explain(probs, searched, []))
         if not cites or "insufficient evidence" in text.lower():
             return finish("withheld", "The available evidence does not support an answer.",
                           explanation=self._explain(probs, searched, []))

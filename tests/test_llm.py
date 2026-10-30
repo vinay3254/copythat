@@ -40,3 +40,22 @@ def test_answer_failure_returns_empty(records):
 def test_fake_llm(records):
     f = FakeLLM(lambda q, ev, note: f"x [{ev[0].record.id}]")
     assert f.answer("q", [Evidence(record=records[0])]) == ("x [T-1]", ["T-1"])
+
+
+def test_answer_sends_max_tokens(records):
+    seen = {}
+
+    def handler(req):
+        seen["body"] = json.loads(req.content)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok [T-1]"}}]})
+
+    s = Settings(api_key="k")
+    LLMClient(s, http=httpx.Client(transport=httpx.MockTransport(handler))).answer("q", [Evidence(record=records[0])])
+    assert seen["body"]["max_tokens"] == s.answer_max_tokens
+
+
+def test_failure_records_last_error(records):
+    llm = LLMClient(Settings(api_key="k"), http=httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(402, json={"error": {"message": "requires more credits"}}))), backoff=0)
+    llm.answer("q", [Evidence(record=records[0])])
+    assert "402" in llm.last_error

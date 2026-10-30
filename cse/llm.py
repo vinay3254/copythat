@@ -50,15 +50,18 @@ class LLMClient:
         self.retries = retries
         self.backoff = backoff
         self.cost_usd = 0.0
+        self.last_error = ""
 
     def complete(self, system: str, user: str) -> str:
         body = {
             "model": self.settings.answer_model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "temperature": 0,
+            "max_tokens": self.settings.answer_max_tokens,
         }
         headers = {"Authorization": f"Bearer {self.settings.api_key}"}
         url = f"{self.settings.base_url}/v1/chat/completions"
+        self.last_error = ""
         for attempt in range(self.retries + 1):
             try:
                 resp = self.http.post(url, json=body, headers=headers)
@@ -66,10 +69,11 @@ class LLMClient:
                     data = resp.json()
                     self.cost_usd += float(data.get("usage", {}).get("cost", 0.0))
                     return data["choices"][0]["message"]["content"] or ""
+                self.last_error = f"HTTP {resp.status_code}: {resp.text[:200]}"
                 if resp.status_code < 500 and resp.status_code != 429:
                     break
-            except (httpx.HTTPError, ValueError, KeyError, IndexError):
-                pass
+            except (httpx.HTTPError, ValueError, KeyError, IndexError) as exc:
+                self.last_error = repr(exc)
             if attempt < self.retries:
                 time.sleep(self.backoff * (attempt + 1))
         return ""
@@ -93,6 +97,7 @@ class FakeLLM:
         self.reply = reply
         self.calls: list[str] = []
         self.cost_usd = 0.0
+        self.last_error = ""
 
     def answer(self, question: str, evidence: list[Evidence], note: str = "") -> tuple[str, list[str]]:
         self.calls.append(question)

@@ -152,3 +152,15 @@ def test_trace_has_all_stages_and_parents():
     assert {"ambiguity", "rank", "retrieve", "score", "round", "answer"} <= kinds
     rnd = trace.of_type("round")[0]
     assert trace.of_type("retrieve")[0]["parent"] == rnd["id"]
+
+
+def test_llm_failure_is_reported_not_disguised():
+    class BrokenLLM(FakeLLM):
+        def answer(self, q, ev, note=""):
+            self.last_error = "HTTP 402: requires more credits"
+            return "", []
+
+    res, trace = engine(make_jev(), BrokenLLM(cite_all)).run("What is the current login session timeout?", budget=6)
+    assert res.action == "withheld"
+    assert "failed" in res.answer.lower()
+    assert trace.of_type("llm_error")[0]["error"].startswith("HTTP 402")

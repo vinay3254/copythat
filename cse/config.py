@@ -22,6 +22,7 @@ class Settings:
     answer_model: str = field(
         default_factory=lambda: os.getenv("ANSWER_MODEL", "google/gemini-3.8-flash")
     )
+    answer_max_tokens: int = 400
     budget: int = field(default_factory=lambda: int(os.getenv("RETRIEVAL_BUDGET", "6")))
     # budget unit is an assumption until organizers confirm: calls | tokens | both
     budget_unit: str = field(default_factory=lambda: os.getenv("BUDGET_UNIT", "calls"))
