@@ -60,7 +60,7 @@ export function UsageComparison({ data }: { data: CompareResponse }) {
     return unit === 'tokens' ? `${name} used ${(high / low).toFixed(1)}× fewer tokens` :
       `${name} cost ${(high / low).toFixed(1)}× less`;
   }
-  const others = [data.llm_sql, ...(data.long_context ? [data.long_context] : [])];
+  const others = [data.llm_sql, data.long_context].filter((r): r is NonNullable<typeof r> => Boolean(r));
   return <div className="usage-comparison">{others.map(response => {
     const b = response.result.usage;
     const name = response.mode === 'long_context' ? 'Long-context LLM' : 'Standard LLM';
