@@ -226,6 +226,11 @@ export function DetailsPanel({
         }
       }}
     >
+      {/* Mobile drag handle */}
+      <div className="flex md:hidden w-full items-center justify-center pt-2.5 pb-1">
+        <div className="w-12 h-1 rounded-full bg-muted-foreground/30" />
+      </div>
+
       <div className="flex items-start gap-3 px-5 pt-4 pb-3">
         <div className="min-w-0 flex-1">
           <p id="decisions-title" className="text-sm font-medium">
@@ -250,7 +255,7 @@ export function DetailsPanel({
         <div
           role="tablist"
           aria-label="Answer details"
-          className="flex gap-0.5 rounded-lg bg-muted p-1"
+          className="flex gap-1 rounded-lg bg-muted p-1 overflow-x-auto no-scrollbar [&>button]:shrink-0 sm:[&>button]:flex-1"
         >
           {TABS.map((t) => (
             <button

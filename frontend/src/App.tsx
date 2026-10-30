@@ -23,6 +23,7 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   SquarePen,
   Sun,
@@ -36,6 +37,7 @@ import {
 import { PromptInput } from "@/components/ui/ai-chat-input";
 import { DetailsPanel } from "@/components/DetailsPanel";
 import { AssistantOrb } from "@/components/AssistantOrb";
+import { PhoneConnectModal } from "@/components/PhoneConnectModal";
 import {
   api,
   askStream,
@@ -203,6 +205,7 @@ export default function App() {
   const busyRef = useRef(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [connectModalOpen, setConnectModalOpen] = useState(false);
   const [selected, setSelected] = useState<AskResponse | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
   const [inspection, setInspection] = useState(0);
@@ -600,6 +603,14 @@ export default function App() {
                   <Plus size={18} />
                 </button>
                 <button
+                  className="icon-button"
+                  onClick={() => setConnectModalOpen(true)}
+                  aria-label="Connect phone"
+                  title="Connect phone (QR code / mobile link)"
+                >
+                  <Smartphone size={17} />
+                </button>
+                <button
                   className="icon-button mobile-theme"
                   onClick={toggleTheme}
                   aria-label="Toggle theme"
@@ -894,6 +905,10 @@ export default function App() {
             </p>
           )}
         </dialog>
+        <PhoneConnectModal
+          isOpen={connectModalOpen}
+          onClose={() => setConnectModalOpen(false)}
+        />
       </div>
     </MotionConfig>
   );

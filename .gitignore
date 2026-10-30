@@ -11,3 +11,8 @@ data/raw/
 data/kafka.db
 data/company_large.db
 reports/uploads.db
+
+cloudflared.exe
+traces/*.png
+node_modules/
+frontend/node_modules/

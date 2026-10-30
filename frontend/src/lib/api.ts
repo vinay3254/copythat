@@ -121,9 +121,23 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   return data as T;
 }
 
+export interface NetworkInfo {
+  lan_ip: string;
+  port: number;
+  lan_url: string;
+  tunnel_url: string | null;
+  active_url: string;
+  qr_svg: string;
+}
+
 export const api = {
   meta: async (dataset?: string): Promise<Meta> => {
     const response = await fetch("/api/meta" + (dataset ? "?dataset=" + encodeURIComponent(dataset) : ""));
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
+  },
+  network: async (): Promise<NetworkInfo> => {
+    const response = await fetch("/api/network");
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response.json();
   },

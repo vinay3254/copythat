@@ -7,6 +7,12 @@ export const MODE_LABELS: Record<Mode, string> = {
   engine: "CopyThat",
   compare: "Compare",
 };
+export const SHORT_MODE_LABELS: Record<Mode, string> = {
+  llm_sql: "SQL",
+  long_context: "1M+",
+  engine: "CopyThat",
+  compare: "Compare",
+};
 export const SPRING = {
   type: "spring" as const,
   stiffness: 300,
@@ -36,7 +42,8 @@ export function ModeSwitch({
               transition={SPRING}
             />
           )}
-          <span>{MODE_LABELS[value]}</span>
+          <span className="hidden sm:inline">{MODE_LABELS[value]}</span>
+          <span className="inline sm:hidden">{SHORT_MODE_LABELS[value]}</span>
         </button>
       ))}
     </div>
