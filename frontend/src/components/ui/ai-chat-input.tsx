@@ -475,6 +475,7 @@ export interface PromptInputProps {
   initialEffort?: number;
   disabled?: boolean;
   submitDisabled?: boolean;
+  onUpload?: (files: FileList | null) => void;
 }
 
 export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
@@ -496,6 +497,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
       initialEffort = 1,
       disabled = false,
       submitDisabled = false,
+      onUpload,
     },
     ref,
   ) => {
@@ -1038,7 +1040,8 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                   : "opacity 0.3s ease-out, transform 0.3s ease-out, height 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275)",
               }}
               className={cn(
-                "prompt-scrollbar absolute top-0 inset-x-0 z-[1] w-full resize-none bg-transparent pl-4 pr-12 py-3.5 text-sm leading-[22px] text-foreground outline-none placeholder:font-medium placeholder:text-muted-foreground cursor-text",
+                "prompt-scrollbar absolute top-0 inset-x-0 z-[1] w-full resize-none bg-transparent pl-4 py-3.5 text-sm leading-[22px] text-foreground outline-none placeholder:font-medium placeholder:text-muted-foreground cursor-text",
+                onUpload ? "pr-20" : "pr-12",
                 expanded
                   ? "opacity-100 scale-100 translate-y-0"
                   : "opacity-0 scale-95 -translate-y-1 pointer-events-none",
@@ -1049,11 +1052,11 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
 
             <div
               ref={topFadeRef}
-              className="absolute left-4 right-12 top-0 z-[2] h-8 bg-gradient-to-b from-card via-card/90 to-transparent pointer-events-none"
+              className={cn("absolute left-4 top-0 z-[2] h-8 bg-gradient-to-b from-card via-card/90 to-transparent pointer-events-none", onUpload ? "right-20" : "right-12")}
             />
             <div
               ref={bottomFadeRef}
-              className="absolute left-4 right-12 z-[2] h-8 bg-gradient-to-t from-card via-card/90 to-transparent pointer-events-none"
+              className={cn("absolute left-4 z-[2] h-8 bg-gradient-to-t from-card via-card/90 to-transparent pointer-events-none", onUpload ? "right-20" : "right-12")}
               style={{
                 opacity: 0,
                 top: `${textareaHeight - 32}px`,
@@ -1072,7 +1075,8 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                   : "all 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275)",
               }}
               className={cn(
-                "absolute inset-x-0 top-0 z-[1] cursor-text pl-4 pr-12 py-[15px] text-left text-sm font-medium leading-[17px] text-muted-foreground outline-none",
+                "absolute inset-x-0 top-0 z-[1] cursor-text pl-4 py-[15px] text-left text-sm font-medium leading-[17px] text-muted-foreground outline-none",
+                onUpload ? "pr-20" : "pr-12",
                 !expanded
                   ? "opacity-100 scale-100 translate-y-0"
                   : "opacity-0 scale-105 translate-y-1 pointer-events-none",
@@ -1088,7 +1092,8 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
             <div
               inert={!expanded || isRecording}
               className={cn(
-                "absolute bottom-2 left-3 right-12 z-[10] flex items-center gap-0 transition-all duration-300 ease-[cubic-bezier(0.175,0.885,0.32,1.275)]",
+                "absolute bottom-2 left-3 z-[10] flex items-center gap-0 transition-all duration-300 ease-[cubic-bezier(0.175,0.885,0.32,1.275)]",
+                onUpload ? "right-20" : "right-12",
                 expanded && !isRecording
                   ? "opacity-100 blur-0 translate-y-0 pointer-events-auto"
                   : "opacity-0 blur-sm translate-y-2 pointer-events-none",
@@ -1206,10 +1211,34 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
               )}
             </div>
 
+            {onUpload && (
+              <label
+                onMouseDown={(e) => {
+                  e.stopPropagation();
+                }}
+                className="absolute right-11 bottom-2 z-[10] flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-accent/60 transition-colors cursor-pointer select-none"
+                title="Upload documents or images"
+                aria-label="Upload documents or images"
+              >
+                <PlusIcon />
+                <input
+                  type="file"
+                  multiple
+                  hidden
+                  accept=".pdf,.docx,.txt,.md,.csv,.json,.log,.png,.jpg,.jpeg,.webp"
+                  onChange={(e) => {
+                    onUpload(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            )}
+
             {/* Audio Wave Visualizer Overlay positioned precisely to the left of the mic button */}
             <div
               className={cn(
-                "absolute right-12 bottom-2 z-[10] flex h-8 items-center justify-end gap-[3px] transition-all duration-400 ease-[cubic-bezier(0.175,0.885,0.32,1.275)]",
+                "absolute bottom-2 z-[10] flex h-8 items-center justify-end gap-[3px] transition-all duration-400 ease-[cubic-bezier(0.175,0.885,0.32,1.275)]",
+                onUpload ? "right-20" : "right-12",
                 isRecording
                   ? "w-16 opacity-100 translate-x-0"
                   : "w-0 opacity-0 translate-x-4 pointer-events-none",

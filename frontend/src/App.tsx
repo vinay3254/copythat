@@ -491,6 +491,7 @@ export default function App() {
       submitDisabled={busy}
       value={draft}
       onChange={setDraft}
+      onUpload={onUpload}
     />
   );
 
@@ -575,12 +576,6 @@ export default function App() {
                   {(meta?.datasets || [{id:'company',label:'Company'}, {id:'kafka',label:'Apache Kafka (real)'}]).map(d => <option key={d.id} value={d.id}>{d.label}</option>)}
                 </select>
                 <span className="text-xs text-muted-foreground">{meta?.record_count?.toLocaleString()} records</span>
-                <label className="upload-button" title="Upload documents or images (PDF, Word, text, Markdown, CSV, JSON, PNG, JPG, WebP)">
-                  <Paperclip size={13} />
-                  {uploads.length ? `${uploads.length} doc${uploads.length > 1 ? "s" : ""}` : "Upload"}
-                  <input type="file" multiple hidden accept=".pdf,.docx,.txt,.md,.csv,.json,.log,.png,.jpg,.jpeg,.webp"
-                    onChange={(e) => { onUpload(e.target.files); e.target.value = ""; }} />
-                </label>
               <div className="header-actions">
                 <span className="session-usage" aria-label="Session usage" data-tokens={session.tokens} title="Conversation total; New chat resets it">
                   {session.tokens.toLocaleString("en-US")} tokens · {formatCost(session.cost)}
