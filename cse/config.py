@@ -9,7 +9,7 @@ from pathlib import Path
 try:
     from dotenv import load_dotenv
 
-    load_dotenv()
+    load_dotenv(override=True)  # project .env wins over stale shell exports
 except ImportError:  # dotenv is optional
     pass
 
@@ -22,6 +22,12 @@ class Settings:
     answer_model: str = field(
         default_factory=lambda: os.getenv("ANSWER_MODEL", "google/gemini-3.8-flash")
     )
+    # The answer writer can use any OpenAI-compatible endpoint (OpenRouter by
+    # default, or a local OmniRoute router); Jev always goes through OpenRouter.
+    llm_base_url: str = field(
+        default_factory=lambda: os.getenv("LLM_BASE_URL", "https://openrouter.ai/api")
+    )
+    llm_api_key: str = field(default_factory=lambda: os.getenv("LLM_API_KEY", ""))
     answer_max_tokens: int = 400
     budget: int = field(default_factory=lambda: int(os.getenv("RETRIEVAL_BUDGET", "6")))
     # budget unit is an assumption until organizers confirm: calls | tokens | both
@@ -45,6 +51,11 @@ class Settings:
 
     trace_dir: Path = Path("traces")
     report_dir: Path = Path("reports")
+
+
+    @property
+    def llm_key(self) -> str:
+        return self.llm_api_key or self.api_key
 
 
 def load() -> Settings:

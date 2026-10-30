@@ -59,8 +59,8 @@ class LLMClient:
             "temperature": 0,
             "max_tokens": self.settings.answer_max_tokens,
         }
-        headers = {"Authorization": f"Bearer {self.settings.api_key}"}
-        url = f"{self.settings.base_url}/v1/chat/completions"
+        headers = {"Authorization": f"Bearer {self.settings.llm_key}"}
+        url = f"{self.settings.llm_base_url.rstrip('/')}/v1/chat/completions"
         self.last_error = ""
         for attempt in range(self.retries + 1):
             try:

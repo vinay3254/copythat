@@ -59,3 +59,22 @@ def test_failure_records_last_error(records):
         lambda r: httpx.Response(402, json={"error": {"message": "requires more credits"}}))), backoff=0)
     llm.answer("q", [Evidence(record=records[0])])
     assert "402" in llm.last_error
+
+
+def test_llm_uses_its_own_endpoint_and_key(records):
+    seen = {}
+
+    def handler(req):
+        seen["url"] = str(req.url)
+        seen["auth"] = req.headers["authorization"]
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok [T-1]"}}]})
+
+    s = Settings(api_key="jev-key", llm_base_url="http://127.0.0.1:20128", llm_api_key="llm-key")
+    LLMClient(s, http=httpx.Client(transport=httpx.MockTransport(handler))).answer("q", [Evidence(record=records[0])])
+    assert seen["url"] == "http://127.0.0.1:20128/v1/chat/completions"
+    assert seen["auth"] == "Bearer llm-key"
+
+
+def test_llm_key_falls_back_to_openrouter_key():
+    s = Settings(api_key="jev-key", llm_api_key="")
+    assert s.llm_key == "jev-key"
