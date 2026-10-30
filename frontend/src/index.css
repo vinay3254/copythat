@@ -154,7 +154,7 @@
     cursor: default;
     opacity: 0.45;
   }
-  :is(button, a, textarea, summary):focus-visible {
+  :is(button, a, summary):focus-visible {
     outline: 2px solid var(--ring) !important;
     outline-offset: 4px;
   }
