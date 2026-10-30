@@ -295,7 +295,7 @@ export default function App() {
         budget: BUDGET[effort] ?? 6,
         mode, dataset,
       }, progress);
-      for (const response of "engine" in data ? [data.engine, data.long_context].filter(Boolean) : [data]) {
+      for (const response of "engine" in data ? [data.engine, data.long_context].filter((r): r is AskResponse => Boolean(r)) : [data]) {
         account(response.mode, response.result.usage.total_tokens, response.result.usage.total_cost_usd);
       }
       setMessages((m) =>
