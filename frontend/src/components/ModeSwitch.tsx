@@ -23,7 +23,7 @@ export function ModeSwitch({
 }) {
   return (
     <div className="mode-switch" role="group" aria-label="Answer mode">
-      {(["llm_sql", "long_context", "engine", "compare"] as Mode[]).map((value) => (
+      {(["long_context", "engine", "compare"] as Mode[]).map((value) => (
         <button
           key={value}
           aria-pressed={mode === value}

@@ -141,7 +141,7 @@ class WebApp:
     def ask(self, question: str, budget: int | None = None, compare: list[str] | None = None, adaptive: bool = False, mode: str = "engine", progress=None) -> dict:
         if mode not in ("engine", "llm_sql", "long_context", "compare"):
             raise ValueError("Invalid mode")
-        names = ["engine", "llm_sql", "long_context"] if mode == "compare" else [mode]
+        names = ["engine", "long_context"] if mode == "compare" else [mode]
         if mode == "engine":
             names += list(dict.fromkeys(c for c in (compare or []) if c in ("B1", "B0")))
         budget = self.settings.budget if budget is None else max(0, min(int(budget), 20))

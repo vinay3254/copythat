@@ -42,7 +42,7 @@ def test_compare_publishes_completion_before_slow_system(tmp_path):
     class Runner:
         def __init__(self,name): self.name=name
         def run(self,q,budget,progress=None):
-            if self.name=='llm_sql': assert release.wait(5)
+            if self.name=='long_context': assert release.wait(5)
             trace=Trace(q,self.name)
             return Result(question=q,action='withheld',answer='No evidence',trace_id=trace.id),trace
     web._system=lambda name,adaptive:(Runner(name),None)
@@ -53,10 +53,10 @@ def test_compare_publishes_completion_before_slow_system(tmp_path):
     thread.start()
     try:
         assert completed.wait(3) and thread.is_alive()
-        assert not any(e=='system_done' and d['system']=='llm_sql' for e,d in events)
+        assert not any(e=='system_done' and d['system']=='long_context' for e,d in events)
     finally:
         release.set();thread.join(5)
-    assert {d['system'] for e,d in events if e=='system_done'}=={'engine','llm_sql','long_context'}
+    assert {d['system'] for e,d in events if e=='system_done'}=={'engine','long_context'}
 
 
 def test_assessment_renders_each_accepted_record_once():

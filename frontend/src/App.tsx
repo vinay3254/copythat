@@ -153,7 +153,7 @@ export default function App() {
   const [mode, setMode] = useState<Mode>(() => {
     try {
       const value = localStorage.getItem("cse.mode");
-      if (value === "engine" || value === "llm_sql" || value === "compare" || value === "long_context")
+      if (value === "engine" || value === "compare" || value === "long_context")
         return value;
     } catch {
       /* storage unavailable */
@@ -295,7 +295,7 @@ export default function App() {
         budget: BUDGET[effort] ?? 6,
         mode, dataset,
       }, progress);
-      for (const response of "engine" in data ? [data.engine, data.llm_sql, ...(data.long_context ? [data.long_context] : [])] : [data]) {
+      for (const response of "engine" in data ? [data.engine, data.long_context].filter(Boolean) : [data]) {
         account(response.mode, response.result.usage.total_tokens, response.result.usage.total_cost_usd);
       }
       setMessages((m) =>
@@ -727,7 +727,7 @@ export default function App() {
                             className="compare-grid"
                             key={message.id}
                           >
-                            {(["llm_sql", "long_context", "engine"] as const).map(system =>
+                            {(["long_context", "engine"] as const).map(system =>
                               message.completed?.[system]
                                 ? renderAnswer(message.completed[system]!, `${message.id}-${system}`)
                                 : <Pending key={system} mode={system} live={live[system]} />)}
@@ -756,7 +756,7 @@ export default function App() {
                             className="compare-grid"
                             key={message.id}
                           >
-                            {([message.data.llm_sql, message.data.long_context, message.data.engine]).map(data =>
+                            {([message.data.long_context, message.data.engine].filter(Boolean)).map(data =>
                               data && renderAnswer(data, `${message.id}-${data.mode}`))}
                             <UsageComparison data={message.data} />
                           </motion.div>

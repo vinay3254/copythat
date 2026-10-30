@@ -111,15 +111,14 @@ def test_company_modes_gold_and_examples(company_app):
     assert out['gold']['expected_action'] == 'answered'
     assert 'gold' not in company_app.ask(q.lower(), 1, [], False, mode='llm_sql')
     both = company_app.ask(q, 2, [], False, mode='compare')
-    assert set(both) == {'engine', 'llm_sql', 'long_context'}
+    assert set(both) == {'engine', 'long_context'}
     assert both['engine']['mode'] == 'engine'
-    assert both['llm_sql']['result']['calls_used'] == 1
     examples = company_app.meta()['examples']
     assert len(examples) == 6 and examples[0]['question'] == q
 
 
 def test_compare_runs_in_parallel(company_app, monkeypatch):
-    barrier = threading.Barrier(3, timeout=3)
+    barrier = threading.Barrier(2, timeout=3)
     original = company_app._system
     def system(name, adaptive):
         runner, decider = original(name, adaptive)
@@ -130,7 +129,7 @@ def test_compare_runs_in_parallel(company_app, monkeypatch):
         runner.run = sync
         return runner, decider
     monkeypatch.setattr(company_app, '_system', system)
-    assert 'llm_sql' in company_app.ask('q', 1, [], False, mode='compare')
+    assert 'long_context' in company_app.ask('q', 1, [], False, mode='compare')
 
 
 def test_rejects_invalid_mode(server):
@@ -154,7 +153,7 @@ def test_company_modes_over_http(company_app, tmp_path, mode):
         out = _post(f'http://127.0.0.1:{httpd.server_address[1]}/api/ask',
                     {'question': 'What is the current Orion timeout?', 'budget': 2, 'mode': mode})
         if mode == 'compare':
-            assert set(out) == {'engine', 'llm_sql', 'long_context'}
+            assert set(out) == {'engine', 'long_context'}
         else:
             assert out['mode'] == mode
     finally:
