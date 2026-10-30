@@ -62,6 +62,6 @@ Workflow diagram: [`workflow.svg`](workflow.svg)
 |---|---|---|---|
 | B0: search everything | 0.75 | 0.79 / 0.96 | 6.0 |
 | B1: required baseline, no source ranking | 0.90 | 0.86 / 0.93 | 3.0 |
-| Engine | **0.95** | **0.93 / 1.00** | **2.5** |
+| Engine | **0.95** | **0.93 / 1.00** | **2.4** |
 
 The mock set is small and written by us; the organizers' practice set is the real test.

@@ -43,7 +43,7 @@ Every search call goes through a counter that stops hard at the limit. The unit 
 Yes, and we say so. It is small and ours. It includes the cases the brief describes (outdated, conflicting, irrelevant, ambiguous), and the organizers' practice set is the real test. Plugging it in is one adapter file.
 
 **What is calibration and how good is yours?**
-If the engine says 80%, it should be right about 80% of the time. We measure it for every probability we report. Evidence support is reasonably calibrated (cross-validated ECE ≈ 0.11). The ambiguity probability is not (ECE ≈ 0.56), which is why we only clarify before searching at 0.9 or above.
+If the engine says 80%, it should be right about 80% of the time. We measure it for every probability we report. Evidence support is reasonably calibrated (cross-validated ECE ≈ 0.12). The ambiguity probability is not (ECE ≈ 0.56), which is why we only clarify before searching at 0.9 or above.
 
 **What doesn't work yet?**
 "What is the status of Atlas?" should get a clarifying question because there are two Atlases; the score sits near the threshold, so it sometimes withholds instead. The adaptive source priors did not help on our evenly spread test set, so they are off by default.

@@ -41,7 +41,7 @@ Click **Not in the data** (parental leave), **Run**.
 ### 4. Compare systems (45 s)
 Back on the rate-limit question, open tab **3 · Compare systems**.
 
-> "Same question, same budget. B1 is our engine with only the source ranking removed. Across 20 practice questions the engine scored 0.95 against B1's 0.90, with fewer calls: 2.5 against 3."
+> "Same question, same budget. B1 is our engine with only the source ranking removed. Across 20 practice questions the engine scored 0.95 against B1's 0.90, with fewer calls: 2.4 against 3."
 
 Open `reports/results.md` if asked for the full table.
 

@@ -4,11 +4,11 @@ All systems run under the same budget: 6 retrieval calls.
 
 | System | Accuracy | Evidence P | Evidence R | Abstain P | Abstain R | Avg calls | Acc / call | Avg cost $ | Avg latency s | Fallback decisions |
 |---|---|---|---|---|---|---|---|---|---|---|
-| B0 | 0.75 | 0.79 | 0.96 | 1.00 | 0.33 | 6.00 | 0.125 | 0.000000 | 0.34 | 0 |
-| B1 | 0.90 | 0.86 | 0.93 | 1.00 | 1.00 | 3.00 | 0.300 | 0.000078 | 5.04 | 0 |
-| engine-heuristic | 0.35 | 0.29 | 0.29 | 0.46 | 1.00 | 1.40 | 0.250 | 0.000000 | 0.24 | 0 |
-| engine | 0.95 | 0.93 | 1.00 | 1.00 | 1.00 | 2.50 | 0.380 | 0.000100 | 3.87 | 0 |
-| engine-adaptive | 0.90 | 0.86 | 0.93 | 1.00 | 1.00 | 2.65 | 0.340 | 0.000097 | 5.50 | 0 |
+| B0 | 0.75 | 0.79 | 0.96 | 1.00 | 0.33 | 6.00 | 0.125 | 0.000000 | 0.03 | 0 |
+| B1 | 0.90 | 0.86 | 0.93 | 1.00 | 1.00 | 3.00 | 0.300 | 0.000078 | 2.69 | 0 |
+| engine-heuristic | 0.35 | 0.29 | 0.29 | 0.46 | 1.00 | 1.40 | 0.250 | 0.000000 | 0.01 | 0 |
+| engine | 0.95 | 0.93 | 1.00 | 1.00 | 1.00 | 2.40 | 0.396 | 0.000100 | 3.84 | 0 |
+| engine-adaptive | 0.90 | 0.89 | 0.93 | 1.00 | 1.00 | 2.65 | 0.340 | 0.000097 | 5.11 | 0 |
 
 - **engine vs B1**: effect of query-aware source prioritization (the only difference).
 - **B1 vs B0**: effect of evidence assessment after retrieval.
@@ -85,7 +85,7 @@ All systems run under the same budget: 6 retrieval calls.
 | engine | Q4 | answered | answered | yes | 2 | D-09 |
 | engine | Q5 | answered | answered | yes | 2 | D-02 |
 | engine | Q6 | answered | answered | yes | 2 | T-09 |
-| engine | Q7 | withheld | withheld | yes | 6 |  |
+| engine | Q7 | withheld | withheld | yes | 4 |  |
 | engine | Q8 | clarify | clarify | yes | 0 |  |
 | engine | Q9 | clarify | withheld | no | 6 |  |
 | engine | Q10 | answered | answered | yes | 2 | D-11 |
@@ -99,7 +99,7 @@ All systems run under the same budget: 6 retrieval calls.
 | engine | Q18 | withheld | withheld | yes | 4 |  |
 | engine | Q19 | clarify | clarify | yes | 0 |  |
 | engine | Q20 | withheld | withheld | yes | 6 |  |
-| engine-adaptive | Q1 | answered | answered | yes | 2 | T-01, D-01 |
+| engine-adaptive | Q1 | answered | answered | yes | 2 | T-01 |
 | engine-adaptive | Q2 | answered | answered | yes | 2 | C-05, T-03 |
 | engine-adaptive | Q3 | answered | answered | yes | 2 | C-01 |
 | engine-adaptive | Q4 | answered | answered | yes | 2 | D-09 |
