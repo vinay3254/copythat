@@ -1,3 +1,4 @@
+import { McpSourcesPanel } from './components/McpSourcesPanel';
 import {
   AnimatePresence,
   MotionConfig,
@@ -79,9 +80,11 @@ function AnswerText({
   text,
   citations,
   onCite,
+  records,
 }: {
   text: string;
   citations: string[];
+  records?: Record<string, { source: string; kind?: string }>;
   onCite: (id: string) => void;
 }) {
   const reduce = useReducedMotion();
@@ -117,7 +120,7 @@ function AnswerText({
             aria-label={`View evidence ${id}`}
             className="citation-chip"
           >
-            {id}
+            {records?.[id]?.kind === 'mcp' ? `${records[id].source} · #${id.split('-').slice(-2, -1)[0]}` : id}
             <ArrowUpRight size={10} />
           </button>
         ) : (
@@ -405,6 +408,7 @@ export default function App() {
         <AnswerText
           text={result.answer}
           citations={result.citations}
+          records={data.records}
           onCite={(id) => inspect(data, id)}
         />
         {result.explanation && (
@@ -485,6 +489,8 @@ export default function App() {
       models={[MODE_LABELS[mode]]}
       efforts={EFFORTS}
       allowAttachments={false}
+      onUploadFiles={onUpload}
+      uploadAccept=".pdf,.docx,.txt,.md,.csv,.json,.log,.png,.jpg,.jpeg,.webp"
       collapsedWidth={640}
       expandedWidth={640}
       disabled={false}
@@ -576,6 +582,7 @@ export default function App() {
                   {(meta?.datasets || [{id:'company',label:'Company'}, {id:'kafka',label:'Apache Kafka (real)'}]).map(d => <option key={d.id} value={d.id}>{d.label}</option>)}
                 </select>
                 <span className="text-xs text-muted-foreground">{meta?.record_count?.toLocaleString()} records</span>
+                <button className="upload-button" onClick={() => setSourcesOpen(true)}><BookOpen size={13} />Sources</button>
               <div className="header-actions">
                 <span className="session-usage" aria-label="Session usage" data-tokens={session.tokens} title="Conversation total; New chat resets it">
                   {session.tokens.toLocaleString("en-US")} tokens · {formatCost(session.cost)}
@@ -879,7 +886,7 @@ export default function App() {
           <p className="mt-3 mb-6 text-sm text-muted-foreground">
             The right context starts with the right sources.
           </p>
-          {meta?.sources.map((source, i) => {
+          {meta?.sources.filter(source => !source.record_types?.includes('mcp') && source.name !== 'uploads').map((source, i) => {
             const Icon = SOURCE_ICONS[i % 3];
             return (
               <div className="source-card" key={source.name}>
@@ -890,10 +897,12 @@ export default function App() {
                   </h3>
                   <p>{displayText(source.description)}</p>
                 </div>
-                <Check size={14} className="text-ok shrink-0" />
+                <span className="source-dot" aria-label="Available" />
               </div>
             );
           })}
+          {uploads.map(u => <div className="source-card" key={u.name}><Paperclip size={18} /><div><h3>{u.name}</h3><p>{u.chunks} uploaded chunks</p></div><span className="source-dot" /></div>)}
+          <McpSourcesPanel onChange={() => { api.meta(dataset).then(setMeta).catch(() => {}); }} />
           {!meta && (
             <p className="text-sm text-muted-foreground">
               Sources are unavailable. Refresh to reconnect.

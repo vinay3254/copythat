@@ -213,3 +213,11 @@ def test_sufficiency_state_includes_today():
 def test_sufficiency_instruction_covers_yes_no_claim_questions():
     from cse.pipeline import SUFFICIENT
     assert "yes/no" in SUFFICIENT and "establishes" in SUFFICIENT
+
+
+def test_answer_quoting_the_phrase_insufficient_evidence_is_not_a_refusal():
+    from cse.pipeline import is_refusal
+    assert is_refusal("insufficient evidence")
+    assert is_refusal("Insufficient evidence.")
+    assert is_refusal("Insufficient evidence in the supplied records.")
+    assert not is_refusal("It must handle contradictory or insufficient evidence appropriately [U-1].")

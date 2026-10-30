@@ -469,6 +469,9 @@ export interface PromptInputProps {
   onChange?: (value: string) => void;
   maxAttachments?: number;
   allowAttachments?: boolean;
+  /** When set, the + button opens a file picker and passes the chosen files here (e.g. document upload). */
+  onUploadFiles?: (files: FileList) => void;
+  uploadAccept?: string;
   collapsedWidth?: number;
   expandedWidth?: number;
   initialModel?: string;
@@ -491,6 +494,8 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
       onChange,
       maxAttachments = 6,
       allowAttachments = true,
+      onUploadFiles,
+      uploadAccept,
       collapsedWidth = 320,
       expandedWidth = 480,
       initialModel,
@@ -501,6 +506,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
     },
     ref,
   ) => {
+    const hasUpload = Boolean(onUpload || onUploadFiles);
     const [expanded, setExpanded] = useState(false);
     const [isSmoothResize, setIsSmoothResize] = useState(false);
     const [localValue, setLocalValue] = useState(defaultValue);
@@ -831,7 +837,9 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
       setEffortIndex((prev) => (prev + 1) % efforts.length);
     };
 
+    const uploadInputRef = useRef<HTMLInputElement>(null);
     const openFileChooser = (e: React.MouseEvent) => {
+      if (onUploadFiles) { e.stopPropagation(); uploadInputRef.current?.click(); return; }
       e.stopPropagation();
       fileInputRef.current?.click();
     };
@@ -932,6 +940,17 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
             tabIndex={-1}
             aria-hidden="true"
           />
+          {onUploadFiles && (
+            <input
+              ref={uploadInputRef}
+              type="file"
+              multiple
+              accept={uploadAccept}
+              className="hidden"
+              aria-hidden="true"
+              onChange={(e) => { if (e.target.files?.length) onUploadFiles(e.target.files); e.target.value = ""; }}
+            />
+          )}
 
           {/* Independent Attachment Tab (Slides up from behind the prompt input) */}
           <div
@@ -1041,7 +1060,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
               }}
               className={cn(
                 "prompt-scrollbar absolute top-0 inset-x-0 z-[1] w-full resize-none bg-transparent pl-4 py-3.5 text-sm leading-[22px] text-foreground outline-none placeholder:font-medium placeholder:text-muted-foreground cursor-text",
-                onUpload ? "pr-20" : "pr-12",
+                hasUpload ? "pr-20" : "pr-12",
                 expanded
                   ? "opacity-100 scale-100 translate-y-0"
                   : "opacity-0 scale-95 -translate-y-1 pointer-events-none",
@@ -1052,11 +1071,11 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
 
             <div
               ref={topFadeRef}
-              className={cn("absolute left-4 top-0 z-[2] h-8 bg-gradient-to-b from-card via-card/90 to-transparent pointer-events-none", onUpload ? "right-20" : "right-12")}
+              className={cn("absolute left-4 top-0 z-[2] h-8 bg-gradient-to-b from-card via-card/90 to-transparent pointer-events-none", hasUpload ? "right-20" : "right-12")}
             />
             <div
               ref={bottomFadeRef}
-              className={cn("absolute left-4 z-[2] h-8 bg-gradient-to-t from-card via-card/90 to-transparent pointer-events-none", onUpload ? "right-20" : "right-12")}
+              className={cn("absolute left-4 z-[2] h-8 bg-gradient-to-t from-card via-card/90 to-transparent pointer-events-none", hasUpload ? "right-20" : "right-12")}
               style={{
                 opacity: 0,
                 top: `${textareaHeight - 32}px`,
@@ -1076,7 +1095,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
               }}
               className={cn(
                 "absolute inset-x-0 top-0 z-[1] cursor-text pl-4 py-[15px] text-left text-sm font-medium leading-[17px] text-muted-foreground outline-none",
-                onUpload ? "pr-20" : "pr-12",
+                hasUpload ? "pr-20" : "pr-12",
                 !expanded
                   ? "opacity-100 scale-100 translate-y-0"
                   : "opacity-0 scale-105 translate-y-1 pointer-events-none",
@@ -1093,7 +1112,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
               inert={!expanded || isRecording}
               className={cn(
                 "absolute bottom-2 left-3 z-[10] flex items-center gap-0 transition-all duration-300 ease-[cubic-bezier(0.175,0.885,0.32,1.275)]",
-                onUpload ? "right-20" : "right-12",
+                hasUpload ? "right-20" : "right-12",
                 expanded && !isRecording
                   ? "opacity-100 blur-0 translate-y-0 pointer-events-auto"
                   : "opacity-0 blur-sm translate-y-2 pointer-events-none",
@@ -1201,9 +1220,11 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
               {allowAttachments && (
                 <button
                   type="button"
+                  title={onUploadFiles ? "Upload documents or images" : undefined}
+                  aria-label={onUploadFiles ? "Upload documents or images" : "Add images"}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={openFileChooser}
-                  disabled={attachments.length >= maxAttachments}
+                  disabled={!onUploadFiles && attachments.length >= maxAttachments}
                   className="ml-auto flex size-7 items-center justify-center rounded-full text-muted-foreground transition-all duration-200 hover:bg-accent/60 hover:text-foreground outline-none cursor-default disabled:opacity-40 disabled:pointer-events-none"
                 >
                   <PlusIcon />
@@ -1211,7 +1232,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
               )}
             </div>
 
-            {onUpload && (
+            {hasUpload && (
               <label
                 onMouseDown={(e) => {
                   e.stopPropagation();
@@ -1225,9 +1246,12 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                   type="file"
                   multiple
                   hidden
-                  accept=".pdf,.docx,.txt,.md,.csv,.json,.log,.png,.jpg,.jpeg,.webp"
+                  accept={uploadAccept || ".pdf,.docx,.txt,.md,.csv,.json,.log,.png,.jpg,.jpeg,.webp"}
                   onChange={(e) => {
-                    onUpload(e.target.files);
+                    if (e.target.files) {
+                      if (onUpload) onUpload(e.target.files);
+                      else if (onUploadFiles) onUploadFiles(e.target.files);
+                    }
                     e.target.value = "";
                   }}
                 />
@@ -1238,7 +1262,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
             <div
               className={cn(
                 "absolute bottom-2 z-[10] flex h-8 items-center justify-end gap-[3px] transition-all duration-400 ease-[cubic-bezier(0.175,0.885,0.32,1.275)]",
-                onUpload ? "right-20" : "right-12",
+                hasUpload ? "right-20" : "right-12",
                 isRecording
                   ? "w-16 opacity-100 translate-x-0"
                   : "w-0 opacity-0 translate-x-4 pointer-events-none",

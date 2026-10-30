@@ -11,6 +11,8 @@ data/raw/
 data/kafka.db
 data/company_large.db
 reports/uploads.db
+mcp_sources.json
+mcp_sources.tmp
 
 cloudflared.exe
 traces/*.png

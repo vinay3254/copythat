@@ -1,0 +1,217 @@
+[
+  {
+    "name": "github",
+    "description": "GitHub repository issues and bug reports",
+    "transport": "stdio",
+    "command": "docker",
+    "args": [
+      "run",
+      "-i",
+      "--rm",
+      "-e",
+      "GITHUB_PERSONAL_ACCESS_TOKEN",
+      "-e",
+      "GITHUB_READ_ONLY=1",
+      "ghcr.io/github/github-mcp-server"
+    ],
+    "env": {
+      "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_PERSONAL_ACCESS_TOKEN}"
+    },
+    "enabled": false,
+    "search_tool": "search_issues",
+    "query_arg": "query",
+    "readme": "https://github.com/github/github-mcp-server/blob/main/README.md"
+  },
+  {
+    "name": "github-prs",
+    "description": "GitHub repository pull requests and reviews",
+    "transport": "stdio",
+    "command": "docker",
+    "args": [
+      "run",
+      "-i",
+      "--rm",
+      "-e",
+      "GITHUB_PERSONAL_ACCESS_TOKEN",
+      "-e",
+      "GITHUB_READ_ONLY=1",
+      "ghcr.io/github/github-mcp-server"
+    ],
+    "env": {
+      "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_PERSONAL_ACCESS_TOKEN}"
+    },
+    "enabled": false,
+    "search_tool": "search_pull_requests",
+    "query_arg": "query",
+    "readme": "https://github.com/github/github-mcp-server/blob/main/README.md"
+  },
+  {
+    "name": "github-code",
+    "description": "GitHub repository code and implementation",
+    "transport": "stdio",
+    "command": "docker",
+    "args": [
+      "run",
+      "-i",
+      "--rm",
+      "-e",
+      "GITHUB_PERSONAL_ACCESS_TOKEN",
+      "-e",
+      "GITHUB_READ_ONLY=1",
+      "ghcr.io/github/github-mcp-server"
+    ],
+    "env": {
+      "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_PERSONAL_ACCESS_TOKEN}"
+    },
+    "enabled": false,
+    "search_tool": "search_code",
+    "query_arg": "query",
+    "readme": "https://github.com/github/github-mcp-server/blob/main/README.md"
+  },
+  {
+    "name": "slack",
+    "description": "Slack team conversations, incident discussions, decisions and messages",
+    "transport": "stdio",
+    "command": "npx",
+    "args": [
+      "-y",
+      "slack-mcp-server@latest",
+      "--transport",
+      "stdio"
+    ],
+    "env": {
+      "SLACK_MCP_XOXP_TOKEN": "${SLACK_MCP_XOXP_TOKEN}"
+    },
+    "enabled": false,
+    "search_tool": "conversations_search_messages",
+    "query_arg": "search_query",
+    "readme": "https://github.com/korotovsky/slack-mcp-server/blob/master/README.md"
+  },
+  {
+    "name": "filesystem",
+    "description": "Local documentation contents, policies and notes ranked with BM25",
+    "transport": "stdio",
+    "command": "npx",
+    "args": [
+      "-y",
+      "@modelcontextprotocol/server-filesystem",
+      "${MCP_FILESYSTEM_ROOT}"
+    ],
+    "env": {},
+    "enabled": false,
+    "adapter": "filesystem",
+    "search_tool": "directory_tree",
+    "extra_args": {
+      "path": "${MCP_FILESYSTEM_ROOT}"
+    },
+    "readme": "https://github.com/modelcontextprotocol/servers/blob/main/src/filesystem/README.md"
+  },
+  {
+    "name": "git",
+    "description": "Local repository commit history, changes and author decisions",
+    "transport": "stdio",
+    "command": "uvx",
+    "args": [
+      "mcp-server-git",
+      "--repository",
+      "${MCP_GIT_REPO}"
+    ],
+    "env": {},
+    "enabled": false,
+    "search_tool": "git_log",
+    "extra_args": {
+      "repo_path": "${MCP_GIT_REPO}"
+    },
+    "readme": "https://github.com/modelcontextprotocol/servers/blob/main/src/git/README.md",
+    "note": "git_log returns recent commits; configure git_show with query_arg revision for a specific revision."
+  },
+  {
+    "name": "fetch",
+    "description": "Read a web page by URL; ask with a URL as the query",
+    "transport": "stdio",
+    "command": "uvx",
+    "args": [
+      "mcp-server-fetch"
+    ],
+    "env": {},
+    "enabled": false,
+    "search_tool": "fetch",
+    "query_arg": "url",
+    "readme": "https://github.com/modelcontextprotocol/servers/blob/main/src/fetch/README.md",
+    "note": "Fetch requires a URL, not keywords. Set extra_args.url and omit query_arg to use a fixed page."
+  },
+  {
+    "name": "notion",
+    "description": "Notion shared pages and workspace knowledge",
+    "transport": "stdio",
+    "command": "npx",
+    "args": [
+      "-y",
+      "@suekou/mcp-notion-server"
+    ],
+    "env": {
+      "NOTION_API_TOKEN": "${NOTION_API_TOKEN}"
+    },
+    "enabled": false,
+    "readme": "https://github.com/suekou/mcp-notion-server/blob/main/README.md",
+    "note": "Tool discovery selects a safe search tool at connection time."
+  },
+  {
+    "name": "linear",
+    "description": "Linear issue tracking, project status and engineering tasks",
+    "transport": "stdio",
+    "command": "npx",
+    "args": [
+      "-y",
+      "linear-mcp-server"
+    ],
+    "env": {
+      "LINEAR_API_KEY": "${LINEAR_API_KEY}"
+    },
+    "enabled": false,
+    "search_tool": "linear_search_issues",
+    "query_arg": "query",
+    "readme": "https://github.com/jerhadf/linear-mcp-server/blob/main/README.md",
+    "note": "Upstream is deprecated; its README recommends the hosted Linear OAuth server. This open-source preset uses an API key."
+  },
+  {
+    "name": "atlassian",
+    "description": "Atlassian Jira issues and Confluence knowledge pages",
+    "transport": "stdio",
+    "command": "uvx",
+    "args": [
+      "mcp-atlassian"
+    ],
+    "env": {
+      "JIRA_URL": "${JIRA_URL}",
+      "JIRA_USERNAME": "${JIRA_USERNAME}",
+      "JIRA_API_TOKEN": "${JIRA_API_TOKEN}",
+      "CONFLUENCE_URL": "${CONFLUENCE_URL}",
+      "CONFLUENCE_USERNAME": "${CONFLUENCE_USERNAME}",
+      "CONFLUENCE_API_TOKEN": "${CONFLUENCE_API_TOKEN}"
+    },
+    "enabled": false,
+    "readme": "https://github.com/sooperset/mcp-atlassian/blob/main/README.md",
+    "note": "Discovery selects a search tool. Configure search_tool/query_arg/extra_args for JQL or Confluence CQL."
+  },
+  {
+    "name": "gdrive",
+    "description": "Google Drive shared file names and documents",
+    "transport": "stdio",
+    "command": "npx",
+    "args": [
+      "-y",
+      "@isaacphi/mcp-gdrive"
+    ],
+    "env": {
+      "CLIENT_ID": "${CLIENT_ID}",
+      "CLIENT_SECRET": "${CLIENT_SECRET}",
+      "GDRIVE_CREDS_DIR": "${GDRIVE_CREDS_DIR}"
+    },
+    "enabled": false,
+    "search_tool": "gdrive_search",
+    "query_arg": "query",
+    "readme": "https://github.com/isaacphi/mcp-gdrive/blob/main/README.md",
+    "note": "Requires prior interactive OAuth setup and gcp-oauth.keys.json in GDRIVE_CREDS_DIR. Search returns file metadata."
+  }
+]

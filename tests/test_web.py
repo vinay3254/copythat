@@ -185,3 +185,14 @@ def test_upload_rejects_bad_type(server):
     with pytest.raises(urllib.error.HTTPError) as e:
         urllib.request.urlopen(req)
     assert e.value.code == 400
+
+
+def test_remote_access_requires_key_and_blocks_mcp_editing(tmp_path):
+    from cse.web import is_direct_local, key_ok
+    assert is_direct_local("127.0.0.1", {})
+    assert not is_direct_local("127.0.0.1", {"Cf-Ray": "abc"})          # came through the tunnel
+    assert not is_direct_local("192.168.1.5", {})                        # another device on the network
+    assert key_ok("s3cret", {"Cookie": "cse_key=s3cret"}, "")
+    assert key_ok("s3cret", {"X-CopyThat-Key": "s3cret"}, "")
+    assert key_ok("s3cret", {}, "key=s3cret")
+    assert not key_ok("s3cret", {}, "") and not key_ok("s3cret", {"Cookie": "cse_key=nope"}, "")

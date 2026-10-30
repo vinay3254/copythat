@@ -111,3 +111,12 @@ def test_scanned_pdf_is_read_page_by_page(tmp_path):
     n = store.add("G1.pdf", pdf.read_bytes(), transcribe=transcribe)
     assert len(pages) == 5 and n >= 5
     assert "Page 3" in store.search("context selection", 10)[2].text or any("Page 3" in r.text for r in store.search("context selection", 10))
+
+
+def test_search_brings_the_following_chunk_with_a_heading(tmp_path):
+    store = UploadStore(tmp_path / "u.db")
+    text = ("Intro about the engine. " * 35 + "Core requirements\n\n" +
+            "Work with three sources. Rank them by the question. Score evidence on four factors. " * 8)
+    store.add("brief.txt", text.encode())
+    ids = [r.id for r in store.search("core requirements engine", 4)]
+    assert ids[0] == "U-brief-1" and "U-brief-2" in ids

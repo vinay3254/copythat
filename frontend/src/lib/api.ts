@@ -68,6 +68,7 @@ export interface TraceEvent {
 }
 
 export interface AskResponse {
+  records?: Record<string, { source: string; kind?: string }>;
   mode: "engine" | "llm_sql" | "long_context";
   sql: {
     query: string;
@@ -99,7 +100,7 @@ export interface Meta {
   dataset?: string;
   record_count?: number;
   datasets?: { id: string; label: string }[];
-  sources: { name: string; description: string }[];
+  sources: { name: string; description: string; record_types?: string[] }[];
   examples: { title: string; question: string }[];
   jev_model: string;
   answer_model: string;

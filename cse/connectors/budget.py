@@ -54,7 +54,12 @@ class BudgetedConnector:
     def search(self, source: str, query: str, k: int) -> list[Record]:
         if self.exhausted:
             raise BudgetExceeded(f"budget spent: {self.calls} calls, {self.tokens} tokens")
-        records = self.inner.search(source, query, k)
+        from cse.mcp_sources import TRACE
+        token = TRACE.set(self.trace)
+        try:
+            records = self.inner.search(source, query, k)
+        finally:
+            TRACE.reset(token)
         self.calls += 1
         kept: list[Record] = []
         for r in records:

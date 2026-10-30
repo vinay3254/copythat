@@ -190,7 +190,21 @@ class UploadStore:
             rows = self.db.execute(
                 "SELECT c.* FROM chunks_fts f JOIN chunks c ON c.id = f.id WHERE chunks_fts MATCH ? "
                 "ORDER BY bm25(chunks_fts) LIMIT ?", (match, k)).fetchall()
-        return [self._record(r) for r in rows]
+        hits = [self._record(r) for r in rows]
+        # A heading often ends one chunk while its content starts the next: bring the next chunk along.
+        out, seen = [], set()
+        for rec in hits:
+            for r in (rec, self._next(rec.id)):
+                if r is not None and r.id not in seen and len(out) < k + 2:
+                    out.append(r)
+                    seen.add(r.id)
+        return out
+
+    def _next(self, cid: str) -> Record | None:
+        with self.lock:
+            row = self.db.execute("SELECT n.* FROM chunks c JOIN chunks n ON n.file = c.file AND n.n = c.n + 1 "
+                                  "WHERE c.id = ?", (cid,)).fetchone()
+        return self._record(row) if row else None
 
     def image_for(self, cid: str) -> str | None:
         """Base64 PNG of the original image behind an upload chunk, if it came from an image."""
