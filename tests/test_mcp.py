@@ -22,14 +22,16 @@ def test_engine_server_lists_tools():
     assert asyncio.run(names()) == {"answer", "get_trace", "list_sources"}
 
 
-def test_engine_server_list_sources():
+@pytest.mark.parametrize("dataset, expected", [("mock", {"docs", "conversations", "tickets"}), ("company", {"people", "projects", "docs", "conversations", "tickets"})])
+def test_engine_server_list_sources(monkeypatch, dataset, expected):
+    monkeypatch.setenv("CSE_DATASET", dataset)
     from cse.mcp_server import server
 
     async def call():
         async with Client(server) as c:
             return (await c.call_tool("list_sources", {})).structured_content["result"]
 
-    assert {s["name"] for s in asyncio.run(call())} == {"docs", "conversations", "tickets"}
+    assert {s["name"] for s in asyncio.run(call())} == expected
 
 
 @pytest.fixture

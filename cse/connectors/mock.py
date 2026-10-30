@@ -11,6 +11,7 @@ from cse.types import Record, Source
 
 class MockConnector:
     def __init__(self, data_dir: Path = Path("data/mock")) -> None:
+        self.data_dir = data_dir
         self._sources = [Source(**s) for s in json.loads((data_dir / "sources.json").read_text())]
         records = [Record(**r) for r in json.loads((data_dir / "records.json").read_text())]
         self.records = {r.id: r for r in records}

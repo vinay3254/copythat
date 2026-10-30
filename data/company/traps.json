@@ -1,0 +1,23 @@
+{
+  "duplicate_name": [
+    "P-0001",
+    "P-0002"
+  ],
+  "outdated_doc": [
+    "D-0001",
+    "T-00001"
+  ],
+  "wrong_guess": [
+    "M-00001",
+    "T-00001"
+  ],
+  "renamed_project": [
+    "PR-0001"
+  ],
+  "role_change": [
+    "P-0003"
+  ],
+  "noise": [
+    "M-00002"
+  ]
+}

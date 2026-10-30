@@ -16,7 +16,7 @@ except ImportError:  # dotenv is optional
 
 @dataclass
 class Settings:
-    api_key: str = field(default_factory=lambda: os.getenv("OPENROUTER_API_KEY", ""))
+    api_key: str = field(default_factory=lambda: os.getenv("OPENROUTER_API_KEY", ""), repr=False)
     base_url: str = "https://openrouter.ai/api"
     jev_model: str = field(default_factory=lambda: os.getenv("JEV_MODEL", "typesafe/jev-1.13"))
     answer_model: str = field(
@@ -27,12 +27,18 @@ class Settings:
     llm_base_url: str = field(
         default_factory=lambda: os.getenv("LLM_BASE_URL", "https://openrouter.ai/api")
     )
-    llm_api_key: str = field(default_factory=lambda: os.getenv("LLM_API_KEY", ""))
+    llm_api_key: str = field(default_factory=lambda: os.getenv("LLM_API_KEY", ""), repr=False)
     answer_max_tokens: int = 400
     budget: int = field(default_factory=lambda: int(os.getenv("RETRIEVAL_BUDGET", "6")))
     # budget unit is an assumption until organizers confirm: calls | tokens | both
     budget_unit: str = field(default_factory=lambda: os.getenv("BUDGET_UNIT", "calls"))
     token_limit: int | None = None
+
+    dataset: str = field(default_factory=lambda: os.getenv("CSE_DATASET", "company" if Path("data/company.db").exists() else "mock"))
+
+    def __post_init__(self):
+        if self.dataset not in ("mock", "company"):
+            raise ValueError("CSE_DATASET must be mock or company")
 
     # retrieval
     top_k: int = 4

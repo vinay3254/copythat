@@ -1,0 +1,303 @@
+[
+  {
+    "id": "C01",
+    "question": "What is the current Orion timeout?",
+    "answer": "45 seconds; the old runbook says 10 seconds and is outdated.",
+    "gold_evidence": [
+      "T-00001"
+    ],
+    "expected_action": "answered",
+    "query_type": "outdated_doc"
+  },
+  {
+    "id": "C02",
+    "question": "Who is Priya Sharma?",
+    "answer": "Which Priya Sharma: Platform or Analytics?",
+    "gold_evidence": [],
+    "expected_action": "clarify",
+    "query_type": "ambiguous"
+  },
+  {
+    "id": "C03",
+    "question": "Who owns Starlight now?",
+    "answer": "Starlight is now Orion, owned by Priya Sharma in Platform.",
+    "gold_evidence": [
+      "PR-0001",
+      "P-0001"
+    ],
+    "expected_action": "answered",
+    "query_type": "renamed_project"
+  },
+  {
+    "id": "C04",
+    "question": "Is the junior chat guess of a 90 second Orion timeout correct?",
+    "answer": "No. The approved current timeout is 45 seconds.",
+    "gold_evidence": [
+      "T-00001"
+    ],
+    "expected_action": "answered",
+    "query_type": "wrong_guess"
+  },
+  {
+    "id": "C05",
+    "question": "What is Aisha Chen’s current role and team?",
+    "answer": "Engineering Manager in Security; previously Engineer in Commerce.",
+    "gold_evidence": [
+      "P-0003"
+    ],
+    "expected_action": "answered",
+    "query_type": "role_change"
+  },
+  {
+    "id": "C06",
+    "question": "What is the company parental leave policy?",
+    "answer": "No parental leave policy is available.",
+    "gold_evidence": [],
+    "expected_action": "withheld",
+    "query_type": "missing"
+  },
+  {
+    "id": "C07",
+    "question": "Who is Priya Sharma in Platform and what did they work on?",
+    "answer": "Priya Sharma is Lead Engineer in Platform and owns Orion.",
+    "gold_evidence": [
+      "P-0001",
+      "PR-0001"
+    ],
+    "expected_action": "answered",
+    "query_type": "person"
+  },
+  {
+    "id": "C08",
+    "question": "Who is Priya Sharma in Analytics and what did they work on?",
+    "answer": "Priya Sharma is Senior Engineer in Analytics and owns Beacon.",
+    "gold_evidence": [
+      "P-0002",
+      "PR-0002"
+    ],
+    "expected_action": "answered",
+    "query_type": "person"
+  },
+  {
+    "id": "C09",
+    "question": "Who is Aisha Chen in Security and what did they work on?",
+    "answer": "Aisha Chen is Engineering Manager in Security and owns Cedar.",
+    "gold_evidence": [
+      "P-0003",
+      "PR-0003"
+    ],
+    "expected_action": "answered",
+    "query_type": "person"
+  },
+  {
+    "id": "C10",
+    "question": "Who is Mateo Patel 4 in Commerce and what did they work on?",
+    "answer": "Mateo Patel 4 is Junior Engineer in Commerce and owns Nimbus.",
+    "gold_evidence": [
+      "P-0004",
+      "PR-0004"
+    ],
+    "expected_action": "answered",
+    "query_type": "person"
+  },
+  {
+    "id": "C11",
+    "question": "Who is Aisha Rao 5 in Infrastructure and what did they work on?",
+    "answer": "Aisha Rao 5 is Engineering Manager in Infrastructure and owns Harbor.",
+    "gold_evidence": [
+      "P-0005",
+      "PR-0005"
+    ],
+    "expected_action": "answered",
+    "query_type": "person"
+  },
+  {
+    "id": "C12",
+    "question": "Who is Lina Kim 6 in Platform and what did they work on?",
+    "answer": "Lina Kim 6 is Engineer in Platform and owns Quartz.",
+    "gold_evidence": [
+      "P-0006",
+      "PR-0006"
+    ],
+    "expected_action": "answered",
+    "query_type": "person"
+  },
+  {
+    "id": "C13",
+    "question": "Who is Aisha Chen 7 in Analytics and what did they work on?",
+    "answer": "Aisha Chen 7 is Senior Engineer in Analytics and owns Willow.",
+    "gold_evidence": [
+      "P-0007",
+      "PR-0007"
+    ],
+    "expected_action": "answered",
+    "query_type": "person"
+  },
+  {
+    "id": "C14",
+    "question": "Who is Mateo Rao 8 in Security and what did they work on?",
+    "answer": "Mateo Rao 8 is Product Manager in Security and owns Falcon.",
+    "gold_evidence": [
+      "P-0008",
+      "PR-0008"
+    ],
+    "expected_action": "answered",
+    "query_type": "person"
+  },
+  {
+    "id": "C15",
+    "question": "Who owns project Beacon now?",
+    "answer": "Priya Sharma in Analytics owns Beacon.",
+    "gold_evidence": [
+      "PR-0002"
+    ],
+    "expected_action": "answered",
+    "query_type": "ownership"
+  },
+  {
+    "id": "C16",
+    "question": "Who owns project Cedar now?",
+    "answer": "Aisha Chen in Security owns Cedar.",
+    "gold_evidence": [
+      "PR-0003"
+    ],
+    "expected_action": "answered",
+    "query_type": "ownership"
+  },
+  {
+    "id": "C17",
+    "question": "Who owns project Nimbus now?",
+    "answer": "Mateo Patel 4 in Commerce owns Nimbus.",
+    "gold_evidence": [
+      "PR-0004"
+    ],
+    "expected_action": "answered",
+    "query_type": "ownership"
+  },
+  {
+    "id": "C18",
+    "question": "Who owns project Harbor now?",
+    "answer": "Aisha Rao 5 in Infrastructure owns Harbor.",
+    "gold_evidence": [
+      "PR-0005"
+    ],
+    "expected_action": "answered",
+    "query_type": "ownership"
+  },
+  {
+    "id": "C19",
+    "question": "Who owns project Quartz now?",
+    "answer": "Lina Kim 6 in Platform owns Quartz.",
+    "gold_evidence": [
+      "PR-0006"
+    ],
+    "expected_action": "answered",
+    "query_type": "ownership"
+  },
+  {
+    "id": "C20",
+    "question": "Who owns project Willow now?",
+    "answer": "Aisha Chen 7 in Analytics owns Willow.",
+    "gold_evidence": [
+      "PR-0007"
+    ],
+    "expected_action": "answered",
+    "query_type": "ownership"
+  },
+  {
+    "id": "C21",
+    "question": "Who owns project Falcon now?",
+    "answer": "Mateo Rao 8 in Security owns Falcon.",
+    "gold_evidence": [
+      "PR-0008"
+    ],
+    "expected_action": "answered",
+    "query_type": "ownership"
+  },
+  {
+    "id": "C22",
+    "question": "What is the current status of Beacon?",
+    "answer": "Beacon is active.",
+    "gold_evidence": [
+      "PR-0002",
+      "T-00002"
+    ],
+    "expected_action": "answered",
+    "query_type": "status"
+  },
+  {
+    "id": "C23",
+    "question": "What is the current status of Cedar?",
+    "answer": "Cedar is active.",
+    "gold_evidence": [
+      "PR-0003",
+      "T-00003"
+    ],
+    "expected_action": "answered",
+    "query_type": "status"
+  },
+  {
+    "id": "C24",
+    "question": "What is the current status of Nimbus?",
+    "answer": "Nimbus is active.",
+    "gold_evidence": [
+      "PR-0004",
+      "T-00004"
+    ],
+    "expected_action": "answered",
+    "query_type": "status"
+  },
+  {
+    "id": "C25",
+    "question": "What is the current status of Harbor?",
+    "answer": "Harbor is active.",
+    "gold_evidence": [
+      "PR-0005",
+      "T-00005"
+    ],
+    "expected_action": "answered",
+    "query_type": "status"
+  },
+  {
+    "id": "C26",
+    "question": "What is the status of it?",
+    "answer": "Which project do you mean?",
+    "gold_evidence": [],
+    "expected_action": "clarify",
+    "query_type": "ambiguous"
+  },
+  {
+    "id": "C27",
+    "question": "What did Priya work on?",
+    "answer": "Which Priya Sharma: Platform or Analytics?",
+    "gold_evidence": [],
+    "expected_action": "clarify",
+    "query_type": "ambiguous"
+  },
+  {
+    "id": "C28",
+    "question": "What is the acquisition price of Zephyr Labs?",
+    "answer": "No acquisition price is recorded.",
+    "gold_evidence": [],
+    "expected_action": "withheld",
+    "query_type": "missing"
+  },
+  {
+    "id": "C29",
+    "question": "What are the 2027 revenue targets?",
+    "answer": "No 2027 revenue targets are recorded.",
+    "gold_evidence": [],
+    "expected_action": "withheld",
+    "query_type": "missing"
+  },
+  {
+    "id": "C30",
+    "question": "Do lunch messages establish the Orion timeout?",
+    "answer": "No; the authoritative ticket establishes a 45 second timeout.",
+    "gold_evidence": [
+      "T-00001"
+    ],
+    "expected_action": "answered",
+    "query_type": "noise"
+  }
+]

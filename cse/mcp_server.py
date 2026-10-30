@@ -14,7 +14,7 @@ from mcp.types import ToolAnnotations
 from cse import trace as trace_store
 from cse.calibrate import Combiner
 from cse.config import Settings
-from cse.connectors.mock import MockConnector
+from cse.connectors import load_connector
 from cse.jev import default_decider
 from cse.llm import LLMClient
 from cse.pipeline import Engine
@@ -35,7 +35,7 @@ def _engine() -> Engine:
     s = Settings()
     path = s.report_dir / "combiner.json"
     combiner = Combiner.load(path) if path.exists() else Combiner()
-    return Engine(MockConnector(), default_decider(s), LLMClient(s), combiner, s)
+    return Engine(load_connector(s), default_decider(s), LLMClient(s), combiner, s)
 
 
 @server.tool(annotations=READ_ONLY)
@@ -54,7 +54,7 @@ def get_trace(trace_id: str) -> dict:
 @server.tool(annotations=READ_ONLY)
 def list_sources() -> list[dict]:
     """List the sources the engine can search, with their metadata."""
-    return [s.model_dump() for s in MockConnector().sources()]
+    return [s.model_dump() for s in load_connector(Settings()).sources()]
 
 
 if __name__ == "__main__":

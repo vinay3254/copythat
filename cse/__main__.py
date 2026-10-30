@@ -5,7 +5,7 @@ import json
 
 from cse.calibrate import Combiner
 from cse.config import Settings
-from cse.connectors.mock import MockConnector
+from cse.connectors import load_connector
 from cse.jev import default_decider
 from cse.llm import LLMClient
 from cse.pipeline import Engine
@@ -19,7 +19,7 @@ def main() -> None:
     s = Settings()
     path = s.report_dir / "combiner.json"
     combiner = Combiner.load(path) if path.exists() else Combiner()
-    engine = Engine(MockConnector(), default_decider(s), LLMClient(s), combiner, s)
+    engine = Engine(load_connector(s), default_decider(s), LLMClient(s), combiner, s)
     result, trace = engine.run(args.question, args.budget)
     print(json.dumps(result.model_dump(), indent=2))
     print(f"trace: {s.trace_dir / (trace.id + '.json')}")
