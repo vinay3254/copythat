@@ -55,18 +55,25 @@ def score_evidence(
     settings: Settings,
     today: date,
     trace: Trace,
+    image_for=None,
 ) -> list[Evidence]:
     if not records:
         return []
+    assets = {}
     state = "\n".join([f"Query: {query}", "Evidence:"] + [f"{i}. {r.render()}" for i, r in enumerate(records)])
     questions = {}
     for i, r in enumerate(records):
         meta = {"query": query, "text": r.text}
-        questions[f"rel_{i}"] = score(f"How relevant is evidence {i} to the query? Authoritative evidence of the underlying fact is relevant to a yes/no question challenging another source.", RELEVANCE_LEVELS, meta)
+        image = image_for(r.id) if image_for else None
+        seen = ""
+        if image:
+            assets[f"img{i}"] = {"format": "png", "data_base64": image}
+            seen = f" Evidence {i} came from an image; the original image is attached as asset img{i}: judge it from the image itself."
+        questions[f"rel_{i}"] = score(f"How relevant is evidence {i} to the query? Authoritative evidence of the underlying fact is relevant to a yes/no question challenging another source.{seen}", RELEVANCE_LEVELS, meta)
         questions[f"dir_{i}"] = score(
-            f"How directly does evidence {i} answer the query? For yes/no claim questions, authoritative evidence establishing the underlying fact directly supports a yes or no answer.", DIRECTNESS_LEVELS, meta
+            f"How directly does evidence {i} answer the query? For yes/no claim questions, authoritative evidence establishing the underlying fact directly supports a yes or no answer.{seen}", DIRECTNESS_LEVELS, meta
         )
-    answers = jev.decide(state, questions, trace, "score_evidence")
+    answers = jev.decide(state, questions, trace, "score_evidence", assets or None) if assets else jev.decide(state, questions, trace, "score_evidence")
     out = []
     for i, r in enumerate(records):
         src = sources.get(r.source, Source(name=r.source, description=""))

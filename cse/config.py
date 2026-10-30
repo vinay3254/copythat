@@ -27,6 +27,8 @@ class Settings:
     llm_base_url: str = field(
         default_factory=lambda: os.getenv("LLM_BASE_URL", "https://openrouter.ai/api")
     )
+    # model that reads uploaded images (must accept image input); explicit, because auto-routing may pick a text-only provider
+    vision_model: str = field(default_factory=lambda: os.getenv("VISION_MODEL", "agy/gemini-3.5-flash-lite"))
     llm_api_key: str = field(default_factory=lambda: os.getenv("LLM_API_KEY", ""), repr=False)
     # USD per million tokens, used only when the endpoint omits cost.
     llm_price_in: float = field(default_factory=lambda: float(os.getenv("LLM_PRICE_IN", "0.30")))

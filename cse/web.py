@@ -290,7 +290,8 @@ def make_handler(app: WebApp, static_dir: Path):
                 if not name or length <= 0 or length > MAX_BYTES:
                     return self._json(400, {"error": "send a file (up to 20 MB) with ?name=<filename>"})
                 try:
-                    chunks = app.uploads.add(name, self.rfile.read(length))
+                    chunks = app.uploads.add(name, self.rfile.read(length),
+                                             transcribe=lambda b64: app.make_llm().transcribe_image(b64))
                 except ValueError as exc:
                     return self._json(400, {"error": str(exc)})
                 return self._json(200, {"name": Path(name).name, "chunks": chunks, "files": app.uploads.files()})

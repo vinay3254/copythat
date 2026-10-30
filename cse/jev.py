@@ -25,7 +25,7 @@ class Decider(Protocol):
     cost_usd: float
 
     def decide(
-        self, state: Any, questions: Questions, trace: Trace | None = None, purpose: str = ""
+        self, state: Any, questions: Questions, trace: Trace | None = None, purpose: str = "", assets: dict | None = None
     ) -> Answers: ...
 
 
@@ -91,11 +91,12 @@ class JevClient:
         self.key_index = 0  # current key in settings.api_keys; advances on auth/credit errors
 
     def decide(
-        self, state: Any, questions: Questions, trace: Trace | None = None, purpose: str = ""
+        self, state: Any, questions: Questions, trace: Trace | None = None, purpose: str = "", assets: dict | None = None
     ) -> Answers:
         body = {
             "model": self.settings.jev_model,
             "state": state,
+            **({"assets": assets} if assets else {}),
             "questions": {
                 name: {k: v for k, v in q.items() if k != "meta"} for name, q in questions.items()
             },
@@ -107,6 +108,8 @@ class JevClient:
         attempt = 0
         while not self.disabled and attempt <= self.retries:
             headers = {"Authorization": f"Bearer {keys[min(self.key_index, len(keys) - 1)]}"}
+            if assets:
+                headers["TypeSafe-Danger-Zone-Images"] = "true"  # Jev image input is experimental
             try:
                 resp = self.http.post(url, json=body, headers=headers)
                 if resp.status_code == 200:
@@ -152,14 +155,16 @@ class FakeJev:
     def __init__(self, rules: Callable[[str, dict], dict]) -> None:
         self.rules = rules
         self.calls: list[tuple[Any, Questions]] = []
+        self.assets: list[dict] = []
         self.cost_usd = 0.0
         self.tokens_in = 0
         self.tokens_out = 0
 
     def decide(
-        self, state: Any, questions: Questions, trace: Trace | None = None, purpose: str = ""
+        self, state: Any, questions: Questions, trace: Trace | None = None, purpose: str = "", assets: dict | None = None
     ) -> Answers:
         self.calls.append((state, questions))
+        self.assets.append(assets or {})
         answers = {name: self.rules(name, q) for name, q in questions.items()}
         _log(trace, purpose, questions, answers, 0.0)
         return answers
@@ -194,10 +199,10 @@ class ResilientDecider:
         return self.primary.tokens_out + getattr(self.backup, "tokens_out", 0)
 
     def decide(
-        self, state: Any, questions: Questions, trace: Trace | None = None, purpose: str = ""
+        self, state: Any, questions: Questions, trace: Trace | None = None, purpose: str = "", assets: dict | None = None
     ) -> Answers:
         if not self.primary.disabled:
-            answers = self.primary.decide(state, questions, trace, purpose)
+            answers = self.primary.decide(state, questions, trace, purpose, assets)
             if not self.primary.last_failed:
                 return answers
         self.fallbacks += 1

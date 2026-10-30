@@ -102,3 +102,16 @@ def test_llm_requests_bypass_router_cache(records):
 
     LLMClient(Settings(api_key="k"), http=httpx.Client(transport=httpx.MockTransport(handler))).answer("q", [Evidence(record=records[0])])
     assert seen["h"] == "true"
+
+
+def test_transcribe_image_sends_data_url():
+    seen = {}
+
+    def handler(req):
+        seen["body"] = json.loads(req.content)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "TIMEOUT = 45 SECONDS"}}]})
+
+    llm = LLMClient(Settings(api_key="k"), http=httpx.Client(transport=httpx.MockTransport(handler)))
+    assert llm.transcribe_image("QUJD") == "TIMEOUT = 45 SECONDS"
+    part = seen["body"]["messages"][-1]["content"][1]
+    assert part["type"] == "image_url" and part["image_url"]["url"] == "data:image/png;base64,QUJD"

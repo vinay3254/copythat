@@ -47,3 +47,49 @@ def test_connector_adds_uploads_source_only_when_present(tmp_path):
     rec = conn.search("uploads", "launch date", 2)[0]
     assert rec.id in conn.records and "12 March" in conn.records[rec.id].text
     assert conn.search("tickets", "login", 1)  # inner sources still work
+
+
+def _png(size=(300, 200), color=(255, 255, 255)):
+    from PIL import Image
+    b = io.BytesIO(); Image.new("RGB", size, color).save(b, "PNG"); return b.getvalue()
+
+
+def test_image_upload_is_transcribed_and_kept_for_jev(tmp_path):
+    import base64
+    from PIL import Image
+    store = UploadStore(tmp_path / "u.db")
+    seen = {}
+
+    def transcribe(b64):
+        seen["b64"] = b64
+        return "Whiteboard: release freeze starts 1 December."
+
+    n = store.add("board.png", _png(), transcribe=transcribe)
+    assert n == 1
+    hit = store.search("release freeze", 2)[0]
+    assert "1 December" in hit.text
+    img = Image.open(io.BytesIO(base64.b64decode(store.image_for(hit.id))))
+    assert min(img.size) >= 1024 and img.format == "PNG"  # upscaled so Jev can read it
+    assert seen["b64"]
+
+
+def test_image_upload_without_transcriber_is_rejected(tmp_path):
+    import pytest
+    with pytest.raises(ValueError):
+        UploadStore(tmp_path / "u.db").add("x.jpg", _png())
+
+
+def test_scoring_attaches_image_assets_to_jev(tmp_path):
+    from datetime import date
+    from cse.config import Settings
+    from cse.jev import FakeJev
+    from cse.scoring import score_evidence
+    from cse.trace import Trace
+    store = UploadStore(tmp_path / "u.db")
+    store.add("board.png", _png(), transcribe=lambda b: "release freeze 1 December")
+    rec = store.search("freeze", 1)[0]
+    jev = FakeJev(lambda n, q: {"type": "score", "score": 2.0})
+    score_evidence(jev, "when is the freeze", [rec], {}, Settings(), date(2026, 10, 30), Trace("q"),
+                   image_for=store.image_for)
+    assert "img0" in jev.assets[-1]
+    assert "img0" in jev.calls[-1][1]["rel_0"]["instructions"]

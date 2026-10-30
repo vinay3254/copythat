@@ -7,6 +7,7 @@ any dataset's connector. Each chunk is a Record the engine can score and cite.
 
 from __future__ import annotations
 
+import base64
 import datetime as dt
 import io
 import re
@@ -19,7 +20,10 @@ from pathlib import Path
 from cse.search import tokenize
 from cse.types import Record, Source
 
-ALLOWED = {".txt", ".md", ".csv", ".json", ".log", ".pdf", ".docx"}
+IMAGES = {".png", ".jpg", ".jpeg", ".webp"}
+ALLOWED = {".txt", ".md", ".csv", ".json", ".log", ".pdf", ".docx"} | IMAGES
+MIN_IMAGE_SIDE = 1024  # Jev rejects small images and misreads small text
+MAX_IMAGE_SIDE = 2048
 MAX_BYTES = 20_000_000
 CHUNK_CHARS = 900
 
@@ -31,6 +35,8 @@ def parse_document(name: str, data: bytes) -> str:
         raise ValueError(f"unsupported file type {ext or '(none)'}; use {', '.join(sorted(ALLOWED))}")
     if len(data) > MAX_BYTES:
         raise ValueError("file is larger than 20 MB")
+    if ext in IMAGES:
+        raise ValueError("images are read by a vision model; upload them through the app")
     if ext == ".pdf":
         from pypdf import PdfReader
 
@@ -48,6 +54,24 @@ def parse_document(name: str, data: bytes) -> str:
         paragraphs = re.findall(r"<w:p[ >].*?</w:p>", xml, re.S)
         return "\n\n".join(re.sub(r"<[^>]+>", "", p) for p in paragraphs)
     return data.decode("utf-8", "replace")
+
+
+def normalize_image(data: bytes) -> bytes:
+    """PNG, RGB, shortest side at least MIN_IMAGE_SIDE, longest at most MAX_IMAGE_SIDE."""
+    from PIL import Image, UnidentifiedImageError
+
+    try:
+        img = Image.open(io.BytesIO(data)).convert("RGB")
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError("could not read the image") from exc
+    w, h = img.size
+    scale = max(MIN_IMAGE_SIDE / min(w, h), 1.0)
+    scale = min(scale, MAX_IMAGE_SIDE / max(w * scale, h * scale) * scale) if max(w, h) * scale > MAX_IMAGE_SIDE else scale
+    if scale != 1.0:
+        img = img.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.LANCZOS)
+    out = io.BytesIO()
+    img.save(out, "PNG", optimize=True)
+    return out.getvalue()
 
 
 def chunk_text(text: str, size: int = CHUNK_CHARS) -> list[str]:
@@ -78,19 +102,33 @@ class UploadStore:
             """
             CREATE TABLE IF NOT EXISTS chunks(id TEXT PRIMARY KEY, file TEXT, n INTEGER, text TEXT, added TEXT);
             CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(id UNINDEXED, file, text);
+            CREATE TABLE IF NOT EXISTS images(file TEXT PRIMARY KEY, png BLOB);
             """
         )
         self.records = _Records(self)
 
-    def add(self, name: str, data: bytes) -> int:
+    def add(self, name: str, data: bytes, transcribe=None) -> int:
+        """Store a document. Images need `transcribe(png_base64) -> text` (a vision model)."""
         name = Path(name).name[:200] or "upload.txt"
-        chunks = chunk_text(parse_document(name, data))
+        png = None
+        if Path(name).suffix.lower() in IMAGES:
+            if transcribe is None:
+                raise ValueError("image reading is not available")
+            png = normalize_image(data)
+            text = transcribe(base64.b64encode(png).decode())
+            if not text or not text.strip():
+                raise ValueError("no readable content found in the image")
+            chunks = [f"Image transcript: {c}" for c in chunk_text(text)]
+        else:
+            chunks = chunk_text(parse_document(name, data))
         if not chunks:
             raise ValueError("no readable text found in the file")
         self.delete(name)  # re-uploading a file replaces it
         stem = re.sub(r"[^A-Za-z0-9]+", "-", Path(name).stem).strip("-")[:40] or "doc"
         today = dt.date.today().isoformat()
         with self.lock, self.db:
+            if png is not None:
+                self.db.execute("INSERT OR REPLACE INTO images VALUES (?,?)", (name, png))
             for i, text in enumerate(chunks, 1):
                 cid = f"U-{stem}-{i}"
                 self.db.execute("INSERT OR REPLACE INTO chunks VALUES (?,?,?,?,?)", (cid, name, i, text, today))
@@ -101,6 +139,7 @@ class UploadStore:
         with self.lock, self.db:
             self.db.execute("DELETE FROM chunks WHERE file = ?", (name,))
             self.db.execute("DELETE FROM chunks_fts WHERE file = ?", (name,))
+            self.db.execute("DELETE FROM images WHERE file = ?", (name,))
 
     def files(self) -> list[dict]:
         with self.lock:
@@ -127,6 +166,13 @@ class UploadStore:
                 "SELECT c.* FROM chunks_fts f JOIN chunks c ON c.id = f.id WHERE chunks_fts MATCH ? "
                 "ORDER BY bm25(chunks_fts) LIMIT ?", (match, k)).fetchall()
         return [self._record(r) for r in rows]
+
+    def image_for(self, cid: str) -> str | None:
+        """Base64 PNG of the original image behind an upload chunk, if it came from an image."""
+        with self.lock:
+            row = self.db.execute("SELECT i.png FROM chunks c JOIN images i ON i.file = c.file WHERE c.id = ?",
+                                  (cid,)).fetchone()
+        return base64.b64encode(row[0]).decode() if row else None
 
     def count(self) -> int:
         with self.lock:
@@ -194,6 +240,9 @@ class UploadsConnector:
                               "Policies, notes, reports or specs provided directly by the user.",
                               record_types=["upload"], authority_prior=0.85))
         return out
+
+    def image_for(self, record_id: str) -> str | None:
+        return self.store.image_for(record_id) if str(record_id).startswith("U-") else None
 
     def search(self, source: str, query: str, k: int) -> list[Record]:
         if source == "uploads":

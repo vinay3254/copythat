@@ -31,7 +31,7 @@ class HeuristicDecider:
     def __init__(self) -> None:
         self.cost_usd = 0.0
 
-    def decide(self, state: Any, questions: dict, trace: Trace | None = None, purpose: str = "") -> dict:
+    def decide(self, state: Any, questions: dict, trace: Trace | None = None, purpose: str = "", assets: dict | None = None) -> dict:
         answers = {name: self._answer(name, q.get("meta", {})) for name, q in questions.items()}
         if trace is not None:
             trace.add("jev", purpose=purpose, questions=list(questions), answers=answers, cost=0.0, decider="heuristic")

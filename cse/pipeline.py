@@ -221,7 +221,8 @@ class Engine:
                     trace.end()
                     continue
                 found_new = True
-                for e in score_evidence(self.jev, question, new, by_name, s, self.today, trace):
+                for e in score_evidence(self.jev, question, new, by_name, s, self.today, trace,
+                                            image_for=getattr(self.connector, "image_for", None)):
                     evidence[e.record.id] = e
                 everything = list(evidence.values())
                 mark_superseded(everything, s.supersede_penalty)

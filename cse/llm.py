@@ -60,9 +60,18 @@ class LLMClient:
     def complete(self, system: str, user: str) -> str:
         return self.chat([{"role": "system", "content": system}, {"role": "user", "content": user}], self.settings.answer_max_tokens)
 
-    def chat(self, messages: list[dict[str, str]], max_tokens: int) -> str:
+    def transcribe_image(self, png_base64: str) -> str:
+        """Read an uploaded image once (vision model) so it becomes searchable, citable text."""
+        prompt = ("Transcribe all text in this image exactly, including tables (as rows) and labels. "
+                  "Then add one short paragraph describing what the image shows. Do not invent anything.")
+        return self.chat(model=self.settings.vision_model, messages=[{"role": "user", "content": [
+            {"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{png_base64}"}},
+        ]}], max_tokens=1500)
+
+    def chat(self, messages: list[dict], max_tokens: int, model: str | None = None) -> str:
         body = {
-            "model": self.settings.answer_model,
+            "model": model or self.settings.answer_model,
             "messages": messages,
             "temperature": 0,
             "max_tokens": max_tokens,
