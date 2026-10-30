@@ -20,7 +20,7 @@ test('Compare streams increasing counters and keeps session totals through new q
     // Store the observed intermediate value, then compare it to the final usage.
     await page.evaluate(({ name, first }) => { (window as any)[name] = first; }, { name, first });
   }
-  await expect(page.locator('.answer-message')).toHaveCount(2);
+  await expect(page.locator('.answer-message')).toHaveCount(3);
   await expect(page.locator('.usage-comparison')).toBeVisible();
   for (const name of ['CopyThat', 'Standard LLM']) {
     const card = page.locator('.answer-message').filter({ hasText: name });
@@ -35,7 +35,7 @@ test('Compare streams increasing counters and keeps session totals through new q
   expect(firstSession).toBe(cardTotals);
   await page.getByRole('group', { name: 'Answer mode' }).getByRole('button', { name: 'CopyThat', exact: true }).click();
   await ask(page, 'Who is Priya Sharma?');
-  await expect(page.locator('.answer-message')).toHaveCount(3);
+  await expect(page.locator('.answer-message')).toHaveCount(4);
   const clarify = page.locator('.answer-message').last();
   await expect(clarify).toContainText('Lead Engineer on Platform');
   await expect(clarify).toContainText('Senior Engineer on Analytics');

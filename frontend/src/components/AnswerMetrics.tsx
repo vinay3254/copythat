@@ -1,3 +1,4 @@
+import { formatCost } from "@/lib/display";
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import type { AskResponse, CompareResponse, Usage } from "@/lib/api";
@@ -39,28 +40,32 @@ export function UsageSplit({ usage }: { usage: Usage }) {
               <th scope="row">{stage === "decision" ? "Decisions" : "Answer"}</th>
               <td>{usage[stage].tokens_in.toLocaleString("en-US")}</td>
               <td>{usage[stage].tokens_out.toLocaleString("en-US")}</td>
-              <td>${usage[stage].cost_usd.toFixed(8)}{usage[stage].estimated ? " (estimated)" : ""}</td>
+              <td>{formatCost(usage[stage].cost_usd)}{usage[stage].estimated ? " (estimated)" : ""}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p>{usage.total_tokens.toLocaleString("en-US")} tokens · ${usage.total_cost_usd.toFixed(8)} total</p>
+      <p>{usage.total_tokens.toLocaleString("en-US")} tokens · {formatCost(usage.total_cost_usd)} total</p>
     </div>
   );
 }
 
 export function UsageComparison({ data }: { data: CompareResponse }) {
   const a = data.engine.result.usage;
-  const b = data.llm_sql.result.usage;
-  function comparison(x: number, y: number, unit: string) {
-    if (x === y) return `Both systems used the same ${unit}`;
-    const name = x < y ? "CopyThat" : "Standard LLM";
+  function comparison(x: number, y: number, unit: string, other: string) {
+    if (x === y) return `CopyThat and ${other} used the same ${unit}`;
+    const name = x < y ? "CopyThat" : other;
     const low = Math.min(x, y), high = Math.max(x, y);
     if (low === 0) return `${name} recorded zero ${unit}`;
     return unit === 'tokens' ? `${name} used ${(high / low).toFixed(1)}× fewer tokens` :
       `${name} cost ${(high / low).toFixed(1)}× less`;
   }
-  return <p className="usage-comparison">{comparison(a.total_tokens, b.total_tokens, 'tokens')} · {comparison(a.total_cost_usd, b.total_cost_usd, 'cost')}{a.answer.estimated || b.answer.estimated || a.decision.estimated || b.decision.estimated ? " · cost includes estimates" : ""}</p>;
+  const others = [data.llm_sql, ...(data.long_context ? [data.long_context] : [])];
+  return <div className="usage-comparison">{others.map(response => {
+    const b = response.result.usage;
+    const name = response.mode === 'long_context' ? 'Long-context LLM' : 'Standard LLM';
+    return <p key={name}>{comparison(a.total_tokens, b.total_tokens, 'tokens', name)} · {comparison(a.total_cost_usd, b.total_cost_usd, 'cost', name)}{a.answer.estimated || b.answer.estimated || a.decision.estimated || b.decision.estimated ? " · cost includes estimates" : ""}</p>;
+  })}</div>;
 }
 
 export function AnswerMetrics({ data }: { data: AskResponse }) {
@@ -73,7 +78,7 @@ export function AnswerMetrics({ data }: { data: AskResponse }) {
       <span><Count value={data.rows_read} /> rows read</span>
       <div className="usage-details">
         <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} aria-label="Token and cost usage; expand for breakdown">
-          <Count value={r.usage.total_tokens} /> tokens · $<Count value={r.usage.total_cost_usd} digits={8} />
+          <Count value={r.usage.total_tokens} /> tokens · {formatCost(r.usage.total_cost_usd)}
         </button>
         <div className="usage-popover" data-expanded={expanded}><UsageSplit usage={r.usage} /></div>
       </div>

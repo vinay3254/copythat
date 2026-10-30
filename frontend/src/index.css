@@ -1202,7 +1202,7 @@
 }
 .compare-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
   align-items: start;
 }
@@ -1319,4 +1319,10 @@
   .app-header { flex-wrap: wrap; height: auto; min-height: 64px; gap: 8px; padding-block: 10px; }
   .header-actions { flex-wrap: wrap; }
   .session-usage { max-width: 100%; font-size: 10px; }
+}
+
+/* Keep the full mode selector usable on narrow screens. */
+@media (max-width: 700px) {
+  .mode-switch { max-width: 100%; overflow-x: auto; }
+  .mode-switch button { white-space: nowrap; font-size: 11px; padding-inline: 8px; }
 }

@@ -18,6 +18,7 @@ from cse.config import Settings
 from cse.connectors.mock import MockConnector
 from cse.connectors import load_connector
 from cse.sql_agent import SQLAgent
+from cse.long_context import LongContext
 from cse.jev import Decider, default_decider, noul
 from cse.pipeline import Engine
 from cse.trace import Trace
@@ -69,6 +70,7 @@ def build_systems(
     combiner = combiner or Combiner()
     wanted = SYSTEM_ORDER if "all" in names else names
     make: dict[str, Callable[[], Any]] = {
+        "long-context": lambda: LongContext(connector, llm, settings),
         "llm-sql": lambda: SQLAgent(connector, llm, settings),
         "B0": lambda: NaiveBaseline(connector, llm, settings),
         "B1": lambda: make_b1(connector, jev, llm, combiner, settings, today),
@@ -254,6 +256,19 @@ def write_results(summaries: dict[str, dict], budget: int, out_dir: Path) -> Pat
             q, res = r["question"], r["result"]
             lines.append(f"| {name} | {q['id']} | {q['expected_action']} | {res.action} | "
                          f"{'yes' if r['correct'] else 'no'} | {res.calls_used} | {', '.join(res.citations)} |")
+    lines += ["", "## By question type", "", "| Type | System | Correct / n | Avg tokens | Avg cost $ | Avg latency s |", "|---|---|---:|---:|---:|---:|"]
+    for name, m in summaries.items():
+        for kind in sorted({r['question']['query_type'] for r in m['rows']}):
+            rows=[r for r in m['rows'] if r['question']['query_type']==kind]
+            lines.append(f"| {kind} | {name} | {sum(r['correct'] for r in rows)}/{len(rows)} | "
+                         f"{sum(r['result'].usage.total_tokens for r in rows)/len(rows):.1f} | "
+                         f"{sum(r['result'].cost_usd for r in rows)/len(rows):.6f} | "
+                         f"{sum(r['result'].latency_s for r in rows)/len(rows):.2f} |")
+    serial = {name: {**{k:v for k,v in m.items() if k!='rows'}, 'rows': [
+        {**{k:v for k,v in row.items() if k not in ('result','trace')},
+         'result': row['result'].model_dump(), 'trace': row['trace'].to_dict()} for row in m['rows']]}
+        for name,m in summaries.items()}
+    (out_dir/'measurements.json').write_text(json.dumps(serial,indent=2,default=str)+'\n')
     path = out_dir / "results.md"
     path.write_text("\n".join(lines) + "\n")
     return path

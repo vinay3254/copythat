@@ -9,4 +9,4 @@ def load_connector(settings, data_dir: Path | None = None):
         data_dir = Path(data_dir)
         db = data_dir.with_suffix('.db')
         return SQLiteConnector(db) if db.exists() else MockConnector(data_dir)
-    return SQLiteConnector() if settings.dataset == 'company' else MockConnector()
+    return SQLiteConnector(Path('data') / (settings.dataset + '.db')) if settings.dataset != 'mock' else MockConnector()

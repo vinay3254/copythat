@@ -22,6 +22,7 @@ SYSTEM_PROMPT = (
     "Cite every claim with the evidence ID in square brackets, e.g. [T-01]. "
     "Prefer newer and more authoritative evidence; if an older record is outdated, say so briefly. "
     "If the evidence does not support an answer, reply exactly: insufficient evidence. "
+    "For yes/no questions about a source or claim, answer Yes or No when the evidence establishes the underlying fact; explain the authoritative value with its citation. "
     "Be concise: at most 3 sentences."
 )
 

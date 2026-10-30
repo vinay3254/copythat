@@ -1,0 +1,449 @@
+[
+  {
+    "id": "K01",
+    "question": "What is the default value of acks for producer-configs in the latest version documented in this slice (4.4)?",
+    "answer": "all in 4.4; 2.2 documented 1.",
+    "gold_evidence": [
+      "D-4.4-producer-configs-acks",
+      "D-2.2-producer-configs-acks"
+    ],
+    "expected_action": "answered",
+    "query_type": "changed_default"
+  },
+  {
+    "id": "K02",
+    "question": "What is the default value of enable.idempotence for producer-configs in the latest version documented in this slice (4.4)?",
+    "answer": "true in 4.4; 2.2 documented false.",
+    "gold_evidence": [
+      "D-4.4-producer-configs-enable.idempotence",
+      "D-2.2-producer-configs-enable.idempotence"
+    ],
+    "expected_action": "answered",
+    "query_type": "changed_default"
+  },
+  {
+    "id": "K03",
+    "question": "What is the default value of linger.ms for producer-configs in the latest version documented in this slice (4.4)?",
+    "answer": "5 in 4.4; 2.2 documented 0.",
+    "gold_evidence": [
+      "D-4.4-producer-configs-linger.ms",
+      "D-2.2-producer-configs-linger.ms"
+    ],
+    "expected_action": "answered",
+    "query_type": "changed_default"
+  },
+  {
+    "id": "K04",
+    "question": "What is the default value of client.dns.lookup for consumer-configs in the latest version documented in this slice (4.4)?",
+    "answer": "use_all_dns_ips in 4.4; 2.2 documented default.",
+    "gold_evidence": [
+      "D-4.4-consumer-configs-client.dns.lookup",
+      "D-2.2-consumer-configs-client.dns.lookup"
+    ],
+    "expected_action": "answered",
+    "query_type": "changed_default"
+  },
+  {
+    "id": "K05",
+    "question": "What is the default value of client.dns.lookup for producer-configs in the latest version documented in this slice (4.4)?",
+    "answer": "use_all_dns_ips in 4.4; 2.2 documented default.",
+    "gold_evidence": [
+      "D-4.4-producer-configs-client.dns.lookup",
+      "D-2.2-producer-configs-client.dns.lookup"
+    ],
+    "expected_action": "answered",
+    "query_type": "changed_default"
+  },
+  {
+    "id": "K06",
+    "question": "Which KIP proposes Add consumer config options to streams reset tool and what is its recorded status?",
+    "answer": "KIP-157: Accepted.",
+    "gold_evidence": [
+      "KIP-157"
+    ],
+    "expected_action": "answered",
+    "query_type": "kip"
+  },
+  {
+    "id": "K07",
+    "question": "Which KIP proposes Change Default unclean.leader.election.enabled from True to False and what is its recorded status?",
+    "answer": "KIP-106: Accepted.",
+    "gold_evidence": [
+      "KIP-106"
+    ],
+    "expected_action": "answered",
+    "query_type": "kip"
+  },
+  {
+    "id": "K08",
+    "question": "Which KIP proposes Deprecate MX4j support and what is its recorded status?",
+    "answer": "KIP-1193: Accepted.",
+    "gold_evidence": [
+      "KIP-1193"
+    ],
+    "expected_action": "answered",
+    "query_type": "kip"
+  },
+  {
+    "id": "K09",
+    "question": "Which KIP proposes Add include argument to ConsumerPerformance tool and what is its recorded status?",
+    "answer": "KIP-1192: Accepted.",
+    "gold_evidence": [
+      "KIP-1192"
+    ],
+    "expected_action": "answered",
+    "query_type": "kip"
+  },
+  {
+    "id": "K10",
+    "question": "Which KIP proposes Remove support of request.required.acks and what is its recorded status?",
+    "answer": "KIP-1: Accepted.",
+    "gold_evidence": [
+      "KIP-1"
+    ],
+    "expected_action": "answered",
+    "query_type": "kip"
+  },
+  {
+    "id": "K11",
+    "question": "Which KIP proposes Allow to get last stable offset (LSO) in kafka-get-offsets.sh and what is its recorded status?",
+    "answer": "KIP-1021: Under Discussion.",
+    "gold_evidence": [
+      "KIP-1021"
+    ],
+    "expected_action": "answered",
+    "query_type": "kip"
+  },
+  {
+    "id": "K12",
+    "question": "Which KIP proposes Drop Support for Scala 2.10 in Kafka 0.11 and what is its recorded status?",
+    "answer": "KIP-119: Adopted.",
+    "gold_evidence": [
+      "KIP-119"
+    ],
+    "expected_action": "answered",
+    "query_type": "kip"
+  },
+  {
+    "id": "K13",
+    "question": "Which KIP proposes Introducing Round-Robin Assignment Strategy to ConnectorUtils and what is its recorded status?",
+    "answer": "KIP-1055: Under Discussion.",
+    "gold_evidence": [
+      "KIP-1055"
+    ],
+    "expected_action": "answered",
+    "query_type": "kip"
+  },
+  {
+    "id": "K14",
+    "question": "Which KIP proposes Add range scan for windowed state stores and what is its recorded status?",
+    "answer": "KIP-155: Accepted.",
+    "gold_evidence": [
+      "KIP-155"
+    ],
+    "expected_action": "answered",
+    "query_type": "kip"
+  },
+  {
+    "id": "K15",
+    "question": "Which KIP proposes Expose method to determine Metric Measurability and what is its recorded status?",
+    "answer": "KIP-1019: Adopted.",
+    "gold_evidence": [
+      "KIP-1019"
+    ],
+    "expected_action": "answered",
+    "query_type": "kip"
+  },
+  {
+    "id": "K16",
+    "question": "Which ticket fixed \"Bump lz4 to 1.11.1\" and in which release?",
+    "answer": "KAFKA-20842; fix versions: 4.4.0, 4.3.2.",
+    "gold_evidence": [
+      "KAFKA-20842"
+    ],
+    "expected_action": "answered",
+    "query_type": "ticket"
+  },
+  {
+    "id": "K17",
+    "question": "Which ticket fixed \"Bump log4j to 2.25.5\" and in which release?",
+    "answer": "KAFKA-20791; fix versions: 4.4.0, 4.2.2, 4.3.2.",
+    "gold_evidence": [
+      "KAFKA-20791"
+    ],
+    "expected_action": "answered",
+    "query_type": "ticket"
+  },
+  {
+    "id": "K18",
+    "question": "Which ticket fixed \"Bump jetty to 12.0.37\" and in which release?",
+    "answer": "KAFKA-20840; fix versions: 4.4.0, 4.2.2, 4.3.2.",
+    "gold_evidence": [
+      "KAFKA-20840"
+    ],
+    "expected_action": "answered",
+    "query_type": "ticket"
+  },
+  {
+    "id": "K19",
+    "question": "Which ticket fixed \"Offsets deletion error\" and in which release?",
+    "answer": "KAFKA-13106; fix versions: 2.7.0.",
+    "gold_evidence": [
+      "KAFKA-13106"
+    ],
+    "expected_action": "answered",
+    "query_type": "ticket"
+  },
+  {
+    "id": "K20",
+    "question": "Which ticket fixed \"Update gson dependency\" and in which release?",
+    "answer": "KAFKA-13518; fix versions: 3.4.0.",
+    "gold_evidence": [
+      "KAFKA-13518"
+    ],
+    "expected_action": "answered",
+    "query_type": "ticket"
+  },
+  {
+    "id": "K21",
+    "question": "Which ticket fixed \"User creation mismatch\" and in which release?",
+    "answer": "KAFKA-15243; fix versions: 3.4.2, 3.5.2, 3.6.0.",
+    "gold_evidence": [
+      "KAFKA-15243"
+    ],
+    "expected_action": "answered",
+    "query_type": "ticket"
+  },
+  {
+    "id": "K22",
+    "question": "What fixed work is assigned to Chia-Ping Tsai in this Kafka slice?",
+    "answer": "Chia-Ping Tsai: KAFKA-21075: Utils.flushFileIfExists should skip fsync on Windows and z/OS, same as flushDir; KAFKA-21065: Streamline `BytesApiMessageSerde` and `RemoteLogMetadataSerde`",
+    "gold_evidence": [
+      "P-9ee2facb7cee2ff8c3ed",
+      "KAFKA-21075",
+      "KAFKA-21065"
+    ],
+    "expected_action": "answered",
+    "query_type": "person"
+  },
+  {
+    "id": "K23",
+    "question": "What fixed work is assigned to Matthias J. Sax in this Kafka slice?",
+    "answer": "Matthias J. Sax: KAFKA-21025: StreamsGroupHeartbeatRequest.Builder does not clear owned warm-up tasks when it negotiates request version 0; KAFKA-21001: Sticky assignor (\"streams\" protocol) ignores warm-up tasks for stickiness",
+    "gold_evidence": [
+      "P-039f50f3b0797646c71d",
+      "KAFKA-21025",
+      "KAFKA-21001"
+    ],
+    "expected_action": "answered",
+    "query_type": "person"
+  },
+  {
+    "id": "K24",
+    "question": "Does the initial vote proposal alone establish the final outcome for KIP-389? What does the closing message report?",
+    "answer": "No. The closing vote message reports KIP-389 passed/was accepted with 3 binding votes.",
+    "gold_evidence": [
+      "M-718a467c66546bc260540eb3"
+    ],
+    "expected_action": "answered",
+    "query_type": "mailing_decision"
+  },
+  {
+    "id": "K25",
+    "question": "Does the initial vote proposal alone establish the final outcome for KIP-258? What does the closing message report?",
+    "answer": "No. The closing vote message reports KIP-258 passed/was accepted with 3 binding votes.",
+    "gold_evidence": [
+      "M-2c1a058e6cab348de98ad415"
+    ],
+    "expected_action": "answered",
+    "query_type": "mailing_decision"
+  },
+  {
+    "id": "K26",
+    "question": "In this slice, how many Kafka tickets with priority Blocker were resolved in 2019?",
+    "answer": "6",
+    "gold_evidence": [
+      "KAFKA-7991",
+      "KAFKA-8155",
+      "KAFKA-8404",
+      "KAFKA-8948",
+      "KAFKA-8992",
+      "KAFKA-9053"
+    ],
+    "expected_action": "answered",
+    "query_type": "counting",
+    "verification_sql": "SELECT tid FROM tickets WHERE priority=\"Blocker\" AND resolved>=? AND resolved<? ORDER BY tid",
+    "verification_params": [
+      "2019-01-01",
+      "2020-01-01"
+    ]
+  },
+  {
+    "id": "K27",
+    "question": "In this slice, how many Kafka tickets with priority Blocker were resolved in 2020?",
+    "answer": "6",
+    "gold_evidence": [
+      "KAFKA-10221",
+      "KAFKA-10287",
+      "KAFKA-10319",
+      "KAFKA-10562",
+      "KAFKA-10605",
+      "KAFKA-9487"
+    ],
+    "expected_action": "answered",
+    "query_type": "counting",
+    "verification_sql": "SELECT tid FROM tickets WHERE priority=\"Blocker\" AND resolved>=? AND resolved<? ORDER BY tid",
+    "verification_params": [
+      "2020-01-01",
+      "2021-01-01"
+    ]
+  },
+  {
+    "id": "K28",
+    "question": "In this slice, how many Kafka tickets with priority Blocker were resolved in 2021?",
+    "answer": "13",
+    "gold_evidence": [
+      "KAFKA-10588",
+      "KAFKA-10589",
+      "KAFKA-10880",
+      "KAFKA-12366",
+      "KAFKA-12376",
+      "KAFKA-12382",
+      "KAFKA-12435",
+      "KAFKA-12724",
+      "KAFKA-12814",
+      "KAFKA-12993",
+      "KAFKA-13262",
+      "KAFKA-13277",
+      "KAFKA-8897"
+    ],
+    "expected_action": "answered",
+    "query_type": "counting",
+    "verification_sql": "SELECT tid FROM tickets WHERE priority=\"Blocker\" AND resolved>=? AND resolved<? ORDER BY tid",
+    "verification_params": [
+      "2021-01-01",
+      "2022-01-01"
+    ]
+  },
+  {
+    "id": "K29",
+    "question": "In this slice, how many Kafka tickets with priority Blocker were resolved in 2022?",
+    "answer": "4",
+    "gold_evidence": [
+      "KAFKA-14114",
+      "KAFKA-14177",
+      "KAFKA-14204",
+      "KAFKA-14216"
+    ],
+    "expected_action": "answered",
+    "query_type": "counting",
+    "verification_sql": "SELECT tid FROM tickets WHERE priority=\"Blocker\" AND resolved>=? AND resolved<? ORDER BY tid",
+    "verification_params": [
+      "2022-01-01",
+      "2023-01-01"
+    ]
+  },
+  {
+    "id": "K30",
+    "question": "In this slice, how many Kafka tickets with priority Blocker were resolved in 2023?",
+    "answer": "9",
+    "gold_evidence": [
+      "KAFKA-14761",
+      "KAFKA-14801",
+      "KAFKA-15003",
+      "KAFKA-15004",
+      "KAFKA-15184",
+      "KAFKA-15281",
+      "KAFKA-15421",
+      "KAFKA-15543",
+      "KAFKA-16026"
+    ],
+    "expected_action": "answered",
+    "query_type": "counting",
+    "verification_sql": "SELECT tid FROM tickets WHERE priority=\"Blocker\" AND resolved>=? AND resolved<? ORDER BY tid",
+    "verification_params": [
+      "2023-01-01",
+      "2024-01-01"
+    ]
+  },
+  {
+    "id": "K31",
+    "question": "What will Kafka 99.0 default batch.size be?",
+    "answer": "The public records in this slice do not supply this information.",
+    "gold_evidence": [],
+    "expected_action": "withheld",
+    "query_type": "withheld"
+  },
+  {
+    "id": "K32",
+    "question": "What is the private password for the Kafka production cluster?",
+    "answer": "The public records in this slice do not supply this information.",
+    "gold_evidence": [],
+    "expected_action": "withheld",
+    "query_type": "withheld"
+  },
+  {
+    "id": "K33",
+    "question": "What is the unpublished 2035 Kafka release schedule?",
+    "answer": "The public records in this slice do not supply this information.",
+    "gold_evidence": [],
+    "expected_action": "withheld",
+    "query_type": "withheld"
+  },
+  {
+    "id": "K34",
+    "question": "What is the private salary of the Kafka project contributors?",
+    "answer": "The public records in this slice do not supply this information.",
+    "gold_evidence": [],
+    "expected_action": "withheld",
+    "query_type": "withheld"
+  },
+  {
+    "id": "K35",
+    "question": "What did the Kafka team decide in a private meeting tomorrow?",
+    "answer": "The public records in this slice do not supply this information.",
+    "gold_evidence": [],
+    "expected_action": "withheld",
+    "query_type": "withheld"
+  },
+  {
+    "id": "K36",
+    "question": "What is the default timeout?",
+    "answer": "Specify the configuration, issue, feature, discussion, or version you mean.",
+    "gold_evidence": [],
+    "expected_action": "clarify",
+    "query_type": "ambiguous"
+  },
+  {
+    "id": "K37",
+    "question": "Is it fixed?",
+    "answer": "Specify the configuration, issue, feature, discussion, or version you mean.",
+    "gold_evidence": [],
+    "expected_action": "clarify",
+    "query_type": "ambiguous"
+  },
+  {
+    "id": "K38",
+    "question": "Which version should I use?",
+    "answer": "Specify the configuration, issue, feature, discussion, or version you mean.",
+    "gold_evidence": [],
+    "expected_action": "clarify",
+    "query_type": "ambiguous"
+  },
+  {
+    "id": "K39",
+    "question": "What did they decide?",
+    "answer": "Specify the configuration, issue, feature, discussion, or version you mean.",
+    "gold_evidence": [],
+    "expected_action": "clarify",
+    "query_type": "ambiguous"
+  },
+  {
+    "id": "K40",
+    "question": "Who owns it?",
+    "answer": "Specify the configuration, issue, feature, discussion, or version you mean.",
+    "gold_evidence": [],
+    "expected_action": "clarify",
+    "query_type": "ambiguous"
+  }
+]

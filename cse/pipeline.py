@@ -5,6 +5,7 @@ clarify, or withhold (R1-R6). See README sections 3 and 5.
 from __future__ import annotations
 
 import time
+import re
 from datetime import date
 
 from cse.clarification import clarifying_question, readable_text
@@ -33,6 +34,19 @@ UNDERSPECIFIED = (
     "(for example two different systems or products sharing a name), so the user must say which. "
     "False when the evidence is about one thing."
 )
+
+
+def claim_fact_query(question):
+    """Focus retrieval on the fact being challenged, not the noisy source label."""
+    patterns = [
+        r'^(?:do|does|can|did)\b.+?\b(?:establish|establishes|confirm|confirms|prove|proves|determine|determines)\s+(.+?)[?]?$',
+        r'^is\b.+?\b(?:guess|claim|statement|assertion)\s+(?:of|that|about)\s+(.+?)\s+(?:correct|true|accurate)[?]?$',
+    ]
+    for pattern in patterns:
+        match = re.search(pattern, question.strip(), re.I)
+        if match:
+            return match[1].rstrip('?').strip()
+    return question
 
 
 class Engine:
@@ -102,6 +116,21 @@ class Engine:
         )
         return float(answers["sufficient"]["noul"]), float(answers["underspecified"]["noul"])
 
+    def _direct_stop(self, usable, src, order, probs, searched, p_suf, unresolved):
+        """Skip confirmation only for a direct, recent authoritative record when
+        every other source was ranked unlikely. Older docs still need checking.
+        The fixed-order ablation has no ranking signal and keeps confirmation.
+        """
+        if not self.rank or unresolved or p_suf < .9 or not usable:
+            return False
+        if src.name == 'docs' or probs.get(src.name, 0) < .7:
+            return False
+        if any(probs.get(other.name, 1) > .35 for other in order if other.name not in searched):
+            return False
+        return any(e.record.source == src.name and e.directness >= 2.8
+                   and e.authority >= .75 and e.freshness >= .5
+                   and e.p_support >= .7 and not e.superseded_by for e in usable)
+
     # ---- main loop ----------------------------------------------------
 
     @observe_run
@@ -141,17 +170,21 @@ class Engine:
             trace.save(s.trace_dir)
             return result, trace
 
+        retrieval_query = claim_fact_query(question)
+        if retrieval_query != question:
+            trace.add('claim_query', original=question, fact_query=retrieval_query)
+
         # 1. ambiguity, before spending budget
         routing = None
         if self.rank:
-            p_amb, routing = route_sources(self.jev, question, sources, trace)
+            p_amb, routing = route_sources(self.jev, retrieval_query, sources, trace)
         else:
             p_amb = check_ambiguity(self.jev, question, trace)
         if p_amb >= s.ambiguity_threshold:
             return finish("clarify", self.llm.clarify(question, []))
 
         # 2. source selection before retrieval
-        order, probs = self._order(question, sources, trace, routing)
+        order, probs = self._order(retrieval_query, sources, trace, routing)
 
         # 3. budgeted retrieval loop; each pass searches deeper
         evidence: dict[str, Evidence] = {}
@@ -162,6 +195,7 @@ class Engine:
         confirming = False  # sufficient already; waiting for the confirmation source
         done = False
         pass_n = 0
+        predicted_features = {}
         while not done and not conn.exhausted:
             pass_n += 1
             found_new = False
@@ -170,7 +204,7 @@ class Engine:
                     break
                 rnd = trace.begin("round", source=src.name, pass_n=pass_n)
                 try:
-                    records = conn.search(src.name, question, s.top_k * pass_n)
+                    records = conn.search(src.name, retrieval_query, s.top_k * pass_n)
                 except BudgetExceeded:
                     trace.end()
                     break
@@ -192,7 +226,10 @@ class Engine:
                 everything = list(evidence.values())
                 mark_superseded(everything, s.supersede_penalty)
                 for e in everything:
-                    e.p_support = self.combiner.predict(e)
+                    features = tuple(e.features())
+                    if predicted_features.get(e.record.id) != features:
+                        e.p_support = self.combiner.predict(e)
+                        predicted_features[e.record.id] = features
                 accepted = [e for e in everything if e.p_support >= s.accept_threshold]
                 trace.add(
                     "support",
@@ -208,8 +245,7 @@ class Engine:
                     "sufficient": noul(SUFFICIENT, meta={"query": question, "text": texts}),
                     "underspecified": noul(UNDERSPECIFIED, meta={"query": question, "text": texts}),
                 } if accepted else None
-                check_state = "\n" + "\n".join(
-                    [f"Today: {self.today.isoformat()}", "Accepted evidence:"] + [e.record.render() for e in accepted])
+                check_state = f"\nToday: {self.today.isoformat()}"
                 conflicts = find_conflicts(self.jev, question, accepted, s.conflict_top_n, trace,
                                           checks, check_state, assessment)
                 for c in conflicts:
@@ -246,7 +282,11 @@ class Engine:
                     trace.end()
                     return finish("clarify", clarifying_question([e.record for e in usable], question), [e.record.id for e in usable])
                 searched_n = len({e["source"] for e in trace.of_type("retrieve")})
-                need = min(s.min_sources_before_stop, len(order))
+                searched_sources = {e['source'] for e in trace.of_type('retrieve')}
+                fast_stop = self._direct_stop(usable, src, order, probs, searched_sources, p_suf, unresolved)
+                need = 1 if fast_stop else min(s.min_sources_before_stop, len(order))
+                if fast_stop:
+                    trace.add('direct_stop', source=src.name, reason='direct recent authoritative evidence; other sources unlikely')
                 if p_suf >= s.sufficiency_threshold and not unresolved and searched_n >= need:
                     rnd["decision"] = "stop: sufficient"
                     trace.end()

@@ -7,3 +7,6 @@ traces/*.json
 .superpowers/
 reports/priors.json
 data/raw/
+
+data/kafka.db
+data/company_large.db

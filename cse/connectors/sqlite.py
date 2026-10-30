@@ -20,7 +20,7 @@ class Records(Mapping[str, Record]):
 
     def __getitem__(self, key: str) -> Record:
         with self.connector.connect() as db:
-            for source, (table, column) in TABLES.items():
+            for source, (table, column) in self.connector.tables.items():
                 row = db.execute(f'SELECT * FROM {table} WHERE {column}=?', (key,)).fetchone()
                 if row:
                     return self.connector.render(db, source, row)
@@ -28,19 +28,24 @@ class Records(Mapping[str, Record]):
 
     def __iter__(self) -> Iterator[str]:
         with self.connector.connect() as db:
-            for table, column in TABLES.values():
-                for row in db.execute(f'SELECT {column} FROM {table} ORDER BY id'):
+            for table, column in self.connector.tables.values():
+                for row in db.execute(f'SELECT {column} FROM {table} ORDER BY rowid'):
                     yield row[0]
 
     def __len__(self) -> int:
         with self.connector.connect() as db:
-            return sum(db.execute(f'SELECT count(*) FROM {t}').fetchone()[0] for t, _ in TABLES.values())
+            return sum(db.execute(f'SELECT count(*) FROM {t}').fetchone()[0] for t, _ in self.connector.tables.values())
 
 
 class SQLiteConnector:
     def __init__(self, path: Path = Path('data/company.db')):
         self.path = Path(path).resolve()
         self.data_dir = self.path.with_suffix('')
+        with self.connect() as db:
+            present = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        self.kafka = 'kips' in present
+        self.tables = {s: pair for s, pair in {**TABLES, 'kips': ('kips', 'kip'),
+                       'ticket_comments': ('ticket_comments', 'cid')}.items() if pair[0] in present}
         self.records = Records(self)
 
     @contextmanager
@@ -60,11 +65,32 @@ class SQLiteConnector:
             'docs': ('Technical documentation and runbooks; may contain older configurations.', .8),
             'conversations': ('Team chat, informal guesses and office chatter; verify claims with official sources.', .4),
         }
-        return [Source(name=n, description=d, authority_prior=p) for n, (d, p) in descriptions.items()]
+        if self.kafka:
+            descriptions.update({
+                'people': ('Public contributor activity in the downloaded Kafka records; activity-derived roles, not ASF membership.', .8),
+                'docs': ('Official Kafka configuration defaults by version and client/server type, and upgrade notes. Older versions remain for comparison.', .95),
+                'tickets': ('Kafka JIRA issues: bugs, resolutions, fix versions and assignments.', .9),
+                'conversations': ('Kafka public developer mailing-list discussions and votes; proposals may differ from adopted decisions.', .4),
+                'kips': ('Official Kafka Improvement Proposals: feature motivation, proposed changes, recorded status and target release.', .95),
+                'ticket_comments': ('Discussion and investigation on Kafka JIRA issues; confirm against resolutions.', .6),
+            })
+        return [Source(name=n, description=d, authority_prior=p) for n, (d, p) in descriptions.items() if n in self.tables]
 
     def render(self, db, source, row) -> Record:
-        table, column = TABLES[source]
+        table, column = self.tables[source]
         values = dict(row)
+        if self.kafka:
+            pid = values.get('author_pid') or values.get('assignee_pid') or values.get('reporter_pid') or values.get('pid')
+            person = db.execute('SELECT * FROM people WHERE pid=?', (pid,)).fetchone() if pid else None
+            text = '; '.join(f'{k}: {v}' for k, v in values.items() if v is not None)
+            if person:
+                text += f"; contributor: {person['name']} ({person['display_role']})"
+            stamp = next((values[k] for k in ('updated', 'resolved', 'created', 'ts', 'last_seen') if values.get(k)), None)
+            return Record(id=values[column], source=source, text=text,
+                          date=date.fromisoformat(stamp[:10]) if stamp else None,
+                          author=person['name'] if person else None,
+                          author_role=person['display_role'] if person else 'lead_engineer',
+                          kind=table, topic=values.get('topic') or values.get('pid'))
         pid = values.get('author_pid') or values.get('owner_pid') or values.get('pid')
         person = db.execute('SELECT * FROM people WHERE pid=?', (pid,)).fetchone() if pid else None
         text = '; '.join(f'{k}: {v}' for k, v in values.items() if k != 'id' and v is not None)
@@ -89,7 +115,7 @@ class SQLiteConnector:
                       kind=table, topic=topic)
 
     def search(self, source: str, query: str, k: int) -> list[Record]:
-        if source not in TABLES or k <= 0:
+        if source not in self.tables or k <= 0:
             return []
         words = re.findall(r'\w+', query, re.UNICODE)
         # OR lets natural-language questions match their salient names without
@@ -97,7 +123,7 @@ class SQLiteConnector:
         if not words:
             return []
         match = ' OR '.join('"' + w + '"' for w in words)
-        table, _ = TABLES[source]
+        table, _ = self.tables[source]
         with self.connect() as db:
-            rows = db.execute(f'SELECT t.* FROM {table}_fts f JOIN {table} t ON t.id=f.rowid WHERE {table}_fts MATCH ? ORDER BY bm25({table}_fts), t.id LIMIT ?', (match, k)).fetchall()
+            rows = db.execute(f'SELECT t.* FROM {table}_fts f JOIN {table} t ON t.rowid=f.rowid WHERE {table}_fts MATCH ? ORDER BY bm25({table}_fts), t.rowid LIMIT ?', (match, k)).fetchall()
             return [self.render(db, source, row) for row in rows]

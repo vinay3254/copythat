@@ -62,9 +62,9 @@ def score_evidence(
     questions = {}
     for i, r in enumerate(records):
         meta = {"query": query, "text": r.text}
-        questions[f"rel_{i}"] = score(f"How relevant is evidence {i} to the query?", RELEVANCE_LEVELS, meta)
+        questions[f"rel_{i}"] = score(f"How relevant is evidence {i} to the query? Authoritative evidence of the underlying fact is relevant to a yes/no question challenging another source.", RELEVANCE_LEVELS, meta)
         questions[f"dir_{i}"] = score(
-            f"How directly does evidence {i} answer the query?", DIRECTNESS_LEVELS, meta
+            f"How directly does evidence {i} answer the query? For yes/no claim questions, authoritative evidence establishing the underlying fact directly supports a yes or no answer.", DIRECTNESS_LEVELS, meta
         )
     answers = jev.decide(state, questions, trace, "score_evidence")
     out = []

@@ -1,9 +1,10 @@
 // Types and calls for the Python server (cse/web.py).
 
-export type Mode = "engine" | "llm_sql" | "compare";
+export type Mode = "engine" | "llm_sql" | "long_context" | "compare";
 export interface CompareResponse {
   engine: AskResponse;
   llm_sql: AskResponse;
+  long_context?: AskResponse;
 }
 
 export type Action =
@@ -67,7 +68,7 @@ export interface TraceEvent {
 }
 
 export interface AskResponse {
-  mode: "engine" | "llm_sql";
+  mode: "engine" | "llm_sql" | "long_context";
   sql: {
     query: string;
     rows: Record<string, unknown>[];
@@ -95,6 +96,9 @@ export interface AskResponse {
 }
 
 export interface Meta {
+  dataset?: string;
+  record_count?: number;
+  datasets?: { id: string; label: string }[];
   sources: { name: string; description: string }[];
   examples: { title: string; question: string }[];
   jev_model: string;
@@ -116,12 +120,12 @@ async function post<T>(url: string, body: unknown): Promise<T> {
 }
 
 export const api = {
-  meta: async (): Promise<Meta> => {
-    const response = await fetch("/api/meta");
+  meta: async (dataset?: string): Promise<Meta> => {
+    const response = await fetch("/api/meta" + (dataset ? "?dataset=" + encodeURIComponent(dataset) : ""));
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response.json();
   },
-  ask: (body: { question: string; budget: number; mode: Mode }) =>
+  ask: (body: { question: string; budget: number; mode: Mode; dataset?: string }) =>
     post<AskResponse | CompareResponse>("/api/ask", body),
   feedback: (trace_id: string, helpful: boolean) =>
     post<{ ok: boolean; priors: Meta["priors"] }>("/api/feedback", {
@@ -141,7 +145,8 @@ export const OUTCOME: Record<Action, { label: string; tone: string }> = {
 };
 
 export interface ProgressEvent {
-  system: "engine" | "llm_sql";
+  system: "engine" | "llm_sql" | "long_context";
+  response?: AskResponse;
   name?: string;
   text?: string;
   total_tokens?: number;
@@ -153,7 +158,7 @@ export interface ProgressEvent {
 // POST is used because the question belongs in the request body. Decode across
 // arbitrary byte/frame boundaries and require a terminal event before success.
 export async function askStream(
-  body: { question: string; budget: number; mode: Mode },
+  body: { question: string; budget: number; mode: Mode; dataset?: string },
   progress: (event: string, data: ProgressEvent) => void,
 ): Promise<AskResponse | CompareResponse> {
   const response = await fetch('/api/ask/stream', {

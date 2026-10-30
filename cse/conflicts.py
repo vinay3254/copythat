@@ -24,6 +24,10 @@ def find_conflicts(
     if len(top) < 2 and not extra_questions:
         return []
     state = "\n".join([f"Query: {query}", "Evidence:"] + [f"{i}. {e.record.render()}" for i, e in enumerate(top)])
+    # Assessment needs every accepted record, but pair checks already include
+    # the top records. Include each record exactly once in the request.
+    if extra_questions:
+        state += "\n" + "\n".join(e.record.render() for e in evidence if e not in top)
     questions = {
         f"pair_{i}_{j}": choice(
             f"How do evidence {i} and evidence {j} relate with respect to the query?",

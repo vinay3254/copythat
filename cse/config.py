@@ -40,8 +40,8 @@ class Settings:
     dataset: str = field(default_factory=lambda: os.getenv("CSE_DATASET", "company" if Path("data/company.db").exists() else "mock"))
 
     def __post_init__(self):
-        if self.dataset not in ("mock", "company", "company_large"):
-            raise ValueError("CSE_DATASET must be mock, company or company_large")
+        if self.dataset not in ("mock", "company", "company_large", "kafka"):
+            raise ValueError("CSE_DATASET must be mock, company, company_large or kafka")
 
     # retrieval
     top_k: int = 4

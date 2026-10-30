@@ -30,6 +30,9 @@ from cse.calibrate import Combiner
 from cse.config import Settings
 from cse.pipeline import Engine
 from cse.sql_agent import SQLAgent
+from cse.long_context import LongContext
+from dataclasses import replace
+from urllib.parse import parse_qs, urlsplit
 from cse.ui_data import evidence_rows, ranking_rows, round_rows, support_history
 
 EXAMPLES = [
@@ -62,6 +65,7 @@ class WebApp:
         self.priors_path = settings.report_dir / "priors.json"
         self.priors = SourcePriors.load(self.priors_path)
         self.state_lock = threading.RLock()
+        self.datasets = {}
         self.runs: dict[str, dict] = {}  # trace_id -> sources searched and cited, for feedback
         self.jev_disabled = False
         data_dir = getattr(connector, "data_dir", Path("data/mock"))
@@ -71,6 +75,25 @@ class WebApp:
         self.examples = ([{"title": title, "question": q["question"]} for title, q in zip(
             ["Outdated doc", "Duplicate name", "Renamed project", "Chat guess", "Current role", "Not in the data"], questions[:6])]
             if hasattr(connector, "path") else EXAMPLES)
+        if settings.dataset == 'kafka':
+            chosen = [next((q for q in questions if q['query_type'] == kind), None) for kind in
+                      ('changed_default', 'kip', 'ticket', 'mailing_decision', 'counting', 'withheld')]
+            self.examples = [{'title': q['query_type'].replace('_', ' ').title(), 'question': q['question']} for q in chosen if q]
+
+    def for_dataset(self, dataset):
+        if dataset is None or dataset == self.settings.dataset:
+            return self
+        if dataset not in ('company', 'company_large', 'kafka', 'mock'):
+            raise ValueError('Invalid dataset')
+        from cse.connectors import load_connector
+        if dataset != 'mock' and not Path('data', dataset + '.db').exists():
+            raise ValueError('Dataset unavailable')
+        with self.state_lock:
+            if dataset not in self.datasets:
+                settings = replace(self.settings, dataset=dataset)
+                connector = load_connector(settings)
+                self.datasets[dataset] = WebApp(settings, connector, self.combiner, self.make_decider, self.make_llm, self.today)
+            return self.datasets[dataset]
 
     # ---- API ----------------------------------------------------------
 
@@ -79,6 +102,10 @@ class WebApp:
             "sources": [s.model_dump() for s in self.connector.sources()],
             "examples": self.examples,
             "dataset": self.settings.dataset,
+            "record_count": len(self.connector.records),
+            "datasets": [{"id": name, "label": label} for name, label in
+                         [('company', 'Company'), ('company_large', 'Company (1M rows)'), ('kafka', 'Apache Kafka (real)')]
+                         if Path('data', name + '.db').exists()],
             "jev_model": self.settings.jev_model,
             "answer_model": self.settings.answer_model,
             "budget": self.settings.budget,
@@ -98,9 +125,11 @@ class WebApp:
 
     def _system(self, name: str, adaptive: bool):
         decider, llm = self.make_decider(), self.make_llm()
+        if name == "long_context":
+            return LongContext(self.connector, llm, self.settings), decider
         if name == "llm_sql":
             if not hasattr(self.connector, "connect"):
-                raise ValueError("Standard LLM requires the company dataset")
+                raise ValueError("Standard LLM requires a SQLite dataset")
             return SQLAgent(self.connector, llm, self.settings), decider
         if name == "engine":
             return Engine(self.connector, decider, llm, self.combiner, self.settings, self.today,
@@ -110,9 +139,9 @@ class WebApp:
         return NaiveBaseline(self.connector, llm, self.settings), decider
 
     def ask(self, question: str, budget: int | None = None, compare: list[str] | None = None, adaptive: bool = False, mode: str = "engine", progress=None) -> dict:
-        if mode not in ("engine", "llm_sql", "compare"):
+        if mode not in ("engine", "llm_sql", "long_context", "compare"):
             raise ValueError("Invalid mode")
-        names = ["engine", "llm_sql"] if mode == "compare" else [mode]
+        names = ["engine", "llm_sql", "long_context"] if mode == "compare" else [mode]
         if mode == "engine":
             names += list(dict.fromkeys(c for c in (compare or []) if c in ("B1", "B0")))
         budget = self.settings.budget if budget is None else max(0, min(int(budget), 20))
@@ -124,14 +153,18 @@ class WebApp:
                     progress(event, {**payload, "system": name})
             result, trace = system.run(question, budget, progress=notify) if progress else system.run(question, budget)
             primary = getattr(decider, "primary", None)
-            return result, trace, bool(primary is not None and primary.disabled)
+            disabled = bool(primary is not None and primary.disabled)
+            response = self._response(name, result, trace, disabled)
+            if progress:
+                progress('system_done', {'system': name, 'response': response})
+            return response
 
         with ThreadPoolExecutor(max_workers=len(names)) as pool:
             runs = dict(zip(names, pool.map(run, names)))
         if mode == "compare":
-            return {n: self._response(n, *runs[n]) for n in names}
-        response = self._response(mode, *runs.pop(mode))
-        response["comparisons"] = [{"system": n, "result": r.model_dump()} for n, (r, _, _) in runs.items()]
+            return runs
+        response = runs.pop(mode)
+        response["comparisons"] = [{"system": n, "result": r["result"]} for n, r in runs.items()]
         return response
 
     def _response(self, mode, result, trace, disabled):
@@ -148,7 +181,7 @@ class WebApp:
         response = {
             "mode": mode,
             "sql": [{k: e[k] for k in ("query", "rows", "error", "ms")} for e in trace.of_type("sql")],
-            "rows_read": sum(len(e.get("rows", e.get("returned", []))) for e in trace.of_type("sql") + trace.of_type("retrieve")),
+            "rows_read": sum(len(e.get("rows", e.get("returned", []))) for e in trace.of_type("sql") + trace.of_type("retrieve")) + sum(e["records"] for e in trace.of_type("corpus")),
             "result": result.model_dump(),
             "ambiguity": amb[0]["p_ambiguous"] if amb else None,
             "thresholds": {"ambiguity": self.settings.ambiguity_threshold, "floor": self.settings.source_floor},
@@ -173,6 +206,9 @@ class WebApp:
     def feedback(self, trace_id: str, helpful: bool) -> dict:
         run = self.runs.get(trace_id)
         if run is None:
+            for child in list(self.datasets.values()):
+                if trace_id in child.runs:
+                    return child.feedback(trace_id, helpful)
             raise KeyError(trace_id)
         with self.state_lock:
             self.priors.feedback(run["searched"], run["cited_sources"], helpful)
@@ -207,7 +243,11 @@ def make_handler(app: WebApp, static_dir: Path):
         def do_GET(self):
             path = self.path.split("?", 1)[0]
             if path == "/api/meta":
-                return self._json(200, app.meta())
+                try:
+                    dataset = parse_qs(urlsplit(self.path).query).get('dataset', [None])[0]
+                    return self._json(200, app.for_dataset(dataset).meta())
+                except (ValueError, OSError):
+                    return self._json(400, {"error": "Dataset unavailable"})
             if path.startswith("/api/trace/"):
                 tid = path.rsplit("/", 1)[-1]
                 if not tid.replace("-", "").isalnum():
@@ -237,11 +277,15 @@ def make_handler(app: WebApp, static_dir: Path):
                 question = str(body.get("question", "")).strip()
                 if not question or len(question) > MAX_QUESTION:
                     return self._json(400, {"error": f"question must be 1-{MAX_QUESTION} characters"})
+                try:
+                    request_app = app.for_dataset(body.get('dataset'))
+                except (ValueError, OSError):
+                    return self._json(400, {"error": "Dataset unavailable"})
                 mode = body.get("mode", "engine")
-                if mode not in ("engine", "llm_sql", "compare"):
-                    return self._json(400, {"error": "mode must be engine, llm_sql, or compare"})
-                if mode in ("llm_sql", "compare") and not hasattr(app.connector, "connect"):
-                    return self._json(400, {"error": "Standard LLM requires the company dataset"})
+                if mode not in ("engine", "llm_sql", "long_context", "compare"):
+                    return self._json(400, {"error": "mode must be engine, llm_sql, long_context, or compare"})
+                if mode in ("llm_sql", "compare") and not hasattr(request_app.connector, "connect"):
+                    return self._json(400, {"error": "Standard LLM requires a SQLite dataset"})
                 compare = [str(c) for c in body.get("compare", [])][:2]
                 if self.path.endswith('/stream'):
                     try:
@@ -263,7 +307,7 @@ def make_handler(app: WebApp, static_dir: Path):
                             self.wfile.write(data)
                             self.wfile.flush()
                     try:
-                        out = app.ask(question, budget, compare, bool(body.get('adaptive')), mode=mode, progress=send)
+                        out = request_app.ask(question, budget, compare, bool(body.get('adaptive')), mode=mode, progress=send)
                         send('done', out)
                     except (BrokenPipeError, ConnectionResetError):
                         pass
@@ -274,7 +318,7 @@ def make_handler(app: WebApp, static_dir: Path):
                             pass
                     return
                 try:
-                    return self._json(200, app.ask(question, body.get("budget"), compare, bool(body.get("adaptive")), mode=mode))
+                    return self._json(200, request_app.ask(question, body.get("budget"), compare, bool(body.get("adaptive")), mode=mode))
                 except Exception as exc:  # report, don't crash the server mid-demo
                     return self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
             if self.path == "/api/feedback":

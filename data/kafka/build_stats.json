@@ -1,0 +1,30 @@
+{
+  "counts": {
+    "people": 186,
+    "tickets": 557,
+    "ticket_comments": 32,
+    "messages": 17,
+    "docs": 233,
+    "kips": 10
+  },
+  "questions": 40,
+  "rendered_tokens": 150053,
+  "db_bytes": 1040384,
+  "build_seconds": 3.52,
+  "raw_bytes": 742927397,
+  "search_p50_ms": 0.43121650014654733,
+  "search_p95_ms": 0.9053060020960402,
+  "full_build": {
+    "build_seconds": 85.207,
+    "counts": {
+      "people": 6283,
+      "tickets": 12351,
+      "ticket_comments": 27585,
+      "messages": 54367,
+      "docs": 3063,
+      "kips": 75
+    },
+    "db_bytes": 124112896,
+    "questions": 50
+  }
+}

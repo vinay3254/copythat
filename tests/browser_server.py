@@ -55,10 +55,16 @@ class Answers(FakeLLM):
         self.estimated_calls += 1
 
     def answer(self, *args):
+        if 'slow-engine' in args[0]: time.sleep(4)
         self.charge()
         return super().answer(*args)
 
     def chat(self, *args):
+        messages=args[0]
+        if 'Records:\n' in messages[1]['content']:
+            self.charge()
+            return 'The current timeout is 45 seconds. [T-00001]'
+        if 'slow-sql' in messages[1]['content']: time.sleep(4)
         self.charge()
         self.turn += 1
         return ('SQL: SELECT tid,body FROM tickets WHERE id=1' if self.turn == 1 else

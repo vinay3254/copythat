@@ -111,7 +111,7 @@ def test_company_modes_gold_and_examples(company_app):
     assert out['gold']['expected_action'] == 'answered'
     assert 'gold' not in company_app.ask(q.lower(), 1, [], False, mode='llm_sql')
     both = company_app.ask(q, 2, [], False, mode='compare')
-    assert set(both) == {'engine', 'llm_sql'}
+    assert set(both) == {'engine', 'llm_sql', 'long_context'}
     assert both['engine']['mode'] == 'engine'
     assert both['llm_sql']['result']['calls_used'] == 1
     examples = company_app.meta()['examples']
@@ -119,7 +119,7 @@ def test_company_modes_gold_and_examples(company_app):
 
 
 def test_compare_runs_in_parallel(company_app, monkeypatch):
-    barrier = threading.Barrier(2, timeout=3)
+    barrier = threading.Barrier(3, timeout=3)
     original = company_app._system
     def system(name, adaptive):
         runner, decider = original(name, adaptive)
@@ -145,7 +145,7 @@ def test_engine_row_count_matches_retrieval_trace(company_app):
     assert out['rows_read'] > 0
 
 
-@pytest.mark.parametrize('mode', ['engine', 'llm_sql', 'compare'])
+@pytest.mark.parametrize('mode', ['engine', 'llm_sql', 'long_context', 'compare'])
 def test_company_modes_over_http(company_app, tmp_path, mode):
     httpd = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(company_app, tmp_path))
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -154,7 +154,7 @@ def test_company_modes_over_http(company_app, tmp_path, mode):
         out = _post(f'http://127.0.0.1:{httpd.server_address[1]}/api/ask',
                     {'question': 'What is the current Orion timeout?', 'budget': 2, 'mode': mode})
         if mode == 'compare':
-            assert set(out) == {'engine', 'llm_sql'}
+            assert set(out) == {'engine', 'llm_sql', 'long_context'}
         else:
             assert out['mode'] == mode
     finally:

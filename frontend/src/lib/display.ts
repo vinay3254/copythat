@@ -41,3 +41,8 @@ export function displayPayload(value: unknown): unknown {
   }
   return value;
 }
+
+export function formatCost(value: number) {
+  if (value > 0 && value < 0.00001) return '<$0.00001';
+  return '$' + value.toLocaleString('en-US', { maximumFractionDigits: 5 });
+}

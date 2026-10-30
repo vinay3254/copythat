@@ -44,14 +44,14 @@ import {
   type Mode,
   type CompareResponse,
 } from "@/lib/api";
-import { displayText, registerModelNames } from "@/lib/display";
+import { displayText, registerModelNames, formatCost } from "@/lib/display";
 import { cn } from "@/lib/utils";
 
 type Msg =
   | { id: number; role: "user"; text: string }
   | { id: number; role: "bot"; data: AskResponse }
   | { id: number; role: "comparison"; data: CompareResponse }
-  | { id: number; role: "pending"; mode: Mode }
+  | { id: number; role: "pending"; mode: Mode; completed?: Partial<Record<"engine" | "llm_sql" | "long_context", AskResponse>> }
   | { id: number; role: "error"; text: string };
 
 const EFFORTS = ["Low", "Medium", "Max Effort"];
@@ -125,7 +125,7 @@ function AnswerText({
 }
 type Live = { stage: string; tokens: number; cost: number; text: string };
 const EMPTY_LIVE: Live = { stage: "Checking the question", tokens: 0, cost: 0, text: "" };
-function Pending({ mode, live = EMPTY_LIVE }: { mode: "engine" | "llm_sql"; live?: Live }) {
+function Pending({ mode, live = EMPTY_LIVE }: { mode: "engine" | "llm_sql" | "long_context"; live?: Live }) {
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     const clock = setInterval(() => setElapsed(n => n + .1), 100);
@@ -137,7 +137,7 @@ function Pending({ mode, live = EMPTY_LIVE }: { mode: "engine" | "llm_sql"; live
       <div className="min-w-0">
         <span className="text-sm">{displayText(live.stage)}…</span>
         <p className="live-counter" aria-label={`${MODE_LABELS[mode]} live usage`} data-tokens={live.tokens}>
-          <Count value={live.tokens} /> tokens · $<Count value={live.cost} digits={8} />
+          <Count value={live.tokens} /> tokens · {formatCost(live.cost)}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">{MODE_LABELS[mode]} · {elapsed.toFixed(1)}s elapsed</p>
         {live.text && <p className="live-answer whitespace-pre-wrap">{displayText(live.text)}</p>}
@@ -153,7 +153,7 @@ export default function App() {
   const [mode, setMode] = useState<Mode>(() => {
     try {
       const value = localStorage.getItem("cse.mode");
-      if (value === "engine" || value === "llm_sql" || value === "compare")
+      if (value === "engine" || value === "llm_sql" || value === "compare" || value === "long_context")
         return value;
     } catch {
       /* storage unavailable */
@@ -168,11 +168,14 @@ export default function App() {
       /* storage unavailable */
     }
   }
+  const [dataset, setDataset] = useState(() => {
+    try { return localStorage.getItem('cse.dataset') || 'company'; } catch { return 'company'; }
+  });
   const [meta, setMeta] = useState<Meta | null>(null);
   const [metaError, setMetaError] = useState(false);
   const [serviceDisabled, setServiceDisabled] = useState<boolean | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
-  const [live, setLive] = useState<Partial<Record<"engine" | "llm_sql", Live>>>({});
+  const [live, setLive] = useState<Partial<Record<"engine" | "llm_sql" | "long_context", Live>>>({});
   const [session, setSession] = useState({ tokens: 0, cost: 0 });
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -198,14 +201,14 @@ export default function App() {
   const sourceDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     api
-      .meta()
+      .meta(dataset)
       .then((data) => {
         registerModelNames(data.jev_model, data.answer_model);
         setMeta(data);
         setServiceDisabled(data.jev_disabled);
       })
       .catch(() => setMetaError(true));
-  }, []);
+  }, [dataset]);
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
@@ -269,7 +272,13 @@ export default function App() {
         setSession(s => ({ tokens: s.tokens + tokens - old.tokens, cost: s.cost + cost - old.cost }));
       }
       function progress(event: string, data: ProgressEvent) {
-        if (data.system !== 'engine' && data.system !== 'llm_sql') return;
+        if (data.system !== 'engine' && data.system !== 'llm_sql' && data.system !== 'long_context') return;
+        if (event === 'system_done' && data.response) {
+          const response = data.response;
+          account(data.system, response.result.usage.total_tokens, response.result.usage.total_cost_usd);
+          setMessages(messages => messages.map(message => message.id === pendingId && message.role === 'pending'
+            ? {...message, completed: {...message.completed, [data.system]: response}} : message));
+        }
         if (event === 'usage') account(data.system, data.total_tokens || 0, data.total_cost_usd || 0);
         setLive(previous => {
           const value = previous[data.system] || EMPTY_LIVE;
@@ -284,9 +293,9 @@ export default function App() {
       const data = await askStream({
         question: q,
         budget: BUDGET[effort] ?? 6,
-        mode,
+        mode, dataset,
       }, progress);
-      for (const response of "engine" in data ? [data.engine, data.llm_sql] : [data]) {
+      for (const response of "engine" in data ? [data.engine, data.llm_sql, ...(data.long_context ? [data.long_context] : [])] : [data]) {
         account(response.mode, response.result.usage.total_tokens, response.result.usage.total_cost_usd);
       }
       setMessages((m) =>
@@ -532,9 +541,16 @@ export default function App() {
                 <span className="header-section">Assistant</span>
               </div>
               <ModeSwitch mode={mode} onChange={changeMode} />
+                <select aria-label="Dataset" value={dataset} disabled={busy} onChange={e => {
+                  newChat(); setDataset(e.target.value);
+                  try { localStorage.setItem('cse.dataset', e.target.value); } catch { /* storage unavailable */ }
+                }}>
+                  {(meta?.datasets || [{id:'company',label:'Company'}, {id:'kafka',label:'Apache Kafka (real)'}]).map(d => <option key={d.id} value={d.id}>{d.label}</option>)}
+                </select>
+                <span className="text-xs text-muted-foreground">{meta?.record_count?.toLocaleString()} records</span>
               <div className="header-actions">
                 <span className="session-usage" aria-label="Session usage" data-tokens={session.tokens} title="Conversation total; New chat resets it">
-                  {session.tokens.toLocaleString("en-US")} tokens · ${session.cost.toFixed(8)}
+                  {session.tokens.toLocaleString("en-US")} tokens · {formatCost(session.cost)}
                 </span>
                 <span
                   className={cn("service-status", limited && "limited")}
@@ -711,11 +727,15 @@ export default function App() {
                             className="compare-grid"
                             key={message.id}
                           >
-                            <Pending mode="llm_sql" live={live.llm_sql} />
-                            <Pending mode="engine" live={live.engine} />
+                            {(["llm_sql", "long_context", "engine"] as const).map(system =>
+                              message.completed?.[system]
+                                ? renderAnswer(message.completed[system]!, `${message.id}-${system}`)
+                                : <Pending key={system} mode={system} live={live[system]} />)}
                           </motion.div>
                         ) : (
-                          <Pending key={message.id} mode={message.mode} live={live[message.mode]} />
+                          message.completed?.[message.mode]
+                            ? renderAnswer(message.completed[message.mode]!, message.id)
+                            : <Pending key={message.id} mode={message.mode} live={live[message.mode]} />
                         );
                       if (message.role === "error")
                         return (
@@ -736,14 +756,8 @@ export default function App() {
                             className="compare-grid"
                             key={message.id}
                           >
-                            {renderAnswer(
-                              message.data.llm_sql,
-                              `${message.id}-sql`,
-                            )}
-                            {renderAnswer(
-                              message.data.engine,
-                              `${message.id}-engine`,
-                            )}
+                            {([message.data.llm_sql, message.data.long_context, message.data.engine]).map(data =>
+                              data && renderAnswer(data, `${message.id}-${data.mode}`))}
                             <UsageComparison data={message.data} />
                           </motion.div>
                         );

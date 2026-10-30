@@ -3,6 +3,7 @@ import type { Mode } from "@/lib/api";
 
 export const MODE_LABELS: Record<Mode, string> = {
   llm_sql: "Standard LLM",
+  long_context: "Long-context LLM",
   engine: "CopyThat",
   compare: "Compare",
 };
@@ -22,7 +23,7 @@ export function ModeSwitch({
 }) {
   return (
     <div className="mode-switch" role="group" aria-label="Answer mode">
-      {(["llm_sql", "engine", "compare"] as Mode[]).map((value) => (
+      {(["llm_sql", "long_context", "engine", "compare"] as Mode[]).map((value) => (
         <button
           key={value}
           aria-pressed={mode === value}
