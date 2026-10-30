@@ -343,12 +343,18 @@ def make_handler(app: WebApp, static_dir: Path):
             if local_only and not local:
                 self._json(403, {"error": "MCP sources can only be changed on this computer"})
                 return False
+
+            user = self._current_user()
+            if user:
+                return True
+
             key = getattr(app, "access_key", None)
-            if key and not local and not key_ok(key, self.headers, urlsplit(self.path).query):
+            has_key = bool(key and key_ok(key, self.headers, urlsplit(self.path).query))
+            if key and not local and not has_key and not app.settings.auth_required:
                 self._json(401, {"error": "access key required: open the link shown in the CopyThat terminal"})
                 return False
+
             if app.settings.auth_required and require_auth:
-                user = self._current_user()
                 if not user:
                     self._json(401, {"error": "Authentication required", "code": "AUTH_REQUIRED"})
                     return False
@@ -431,7 +437,7 @@ def make_handler(app: WebApp, static_dir: Path):
                     self.send_header("Location", path or "/")
                     self.end_headers()
                     return
-                if not self._guard():
+                if not app.settings.auth_required and not self._guard():
                     return
             if path == "/api/mcp/sources":
                 return self._json(200, {"sources": app.mcp_registry.list()})
