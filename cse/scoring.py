@@ -72,7 +72,7 @@ def score_evidence(
         )
         trace.add(
             "score",
-            id=r.id,
+            record=r.id,
             relevance=e.relevance,
             directness=e.directness,
             authority=round(e.authority, 3),

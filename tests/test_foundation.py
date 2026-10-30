@@ -20,3 +20,13 @@ def test_bm25_ranks_matching_record_first(records):
     idx = BM25Index(records)
     assert idx.search("login timeout", 2)[0].topic == "login-timeout"
     assert idx.search("kubernetes", 2) == []
+
+
+def test_trace_begin_end_sets_parent():
+    t = Trace("q")
+    r = t.begin("round", source="tickets")
+    child = t.add("retrieve")
+    t.end()
+    after = t.add("answer")
+    assert child["parent"] == r["id"]
+    assert after["parent"] is None

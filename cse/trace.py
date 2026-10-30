@@ -1,7 +1,9 @@
-"""Event-stream trace: every decision is appended as a typed event.
+"""Event-stream trace: every decision is appended as an event.
 
 Judges read these files, so each event carries the inputs that drove the
-decision, the probabilities, and the action taken.
+decision, the probabilities, and the action taken. Like OpenHands events,
+each one has an id, a timestamp, and a parent id, so retrieval and scoring
+events link to the round that produced them.
 """
 
 from __future__ import annotations
@@ -19,9 +21,30 @@ class Trace:
         self.question = question
         self.system = system
         self.events: list[dict[str, Any]] = []
+        self._parents: list[str] = []
 
-    def add(self, kind: str, **data: Any) -> None:
-        self.events.append({"seq": len(self.events), "type": kind, **data})
+    def add(self, kind: str, **data: Any) -> dict[str, Any]:
+        seq = len(self.events)
+        event = {
+            "seq": seq,
+            "id": f"e{seq}",
+            "ts": time.time(),
+            "parent": self._parents[-1] if self._parents else None,
+            "type": kind,
+            **data,
+        }
+        self.events.append(event)
+        return event
+
+    def begin(self, kind: str, **data: Any) -> dict[str, Any]:
+        """Add an event and make it the parent of following events until `end`."""
+        event = self.add(kind, **data)
+        self._parents.append(event["id"])
+        return event
+
+    def end(self) -> None:
+        if self._parents:
+            self._parents.pop()
 
     def of_type(self, kind: str) -> list[dict[str, Any]]:
         return [e for e in self.events if e["type"] == kind]

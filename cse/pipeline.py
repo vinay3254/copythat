@@ -1,0 +1,237 @@
+"""The engine: rank sources, retrieve under budget, assess evidence, then answer,
+clarify, or withhold (R1-R6). See README sections 3 and 5.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+from cse.calibrate import Combiner
+from cse.config import Settings
+from cse.conflicts import Conflict, find_conflicts, resolve
+from cse.connectors.base import Connector
+from cse.connectors.budget import BudgetedConnector, BudgetExceeded
+from cse.jev import Decider, noul
+from cse.ranking import check_ambiguity, rank_sources
+from cse.scoring import mark_superseded, score_evidence
+from cse.trace import Trace
+from cse.types import Evidence, Result, Source
+
+SUFFICIENT = (
+    "True when the accepted evidence fully and consistently answers the query. "
+    "False when key facts are missing, only loosely related, or contradictory."
+)
+UNDERSPECIFIED = (
+    "True when the evidence shows the query could refer to clearly different things "
+    "(for example two different systems or products sharing a name), so the user must say which. "
+    "False when the evidence is about one thing."
+)
+
+
+class Engine:
+    def __init__(
+        self,
+        connector: Connector,
+        jev: Decider,
+        llm,
+        combiner: Combiner,
+        settings: Settings,
+        today: date | None = None,
+        rank: bool = True,
+        name: str = "engine",
+    ) -> None:
+        self.connector = connector
+        self.jev = jev
+        self.llm = llm
+        self.combiner = combiner
+        self.settings = settings
+        self.today = today or date.today()
+        self.rank = rank
+        self.name = name
+
+    # ---- stages -------------------------------------------------------
+
+    def _order(self, query: str, sources: list[Source], trace: Trace) -> tuple[list[Source], dict[str, float]]:
+        if not self.rank:
+            order = sorted(sources, key=lambda s: s.name)
+            trace.add("order", mode="fixed_round_robin", sources=[s.name for s in order])
+            return order, {}
+        ranked = rank_sources(self.jev, query, sources, trace)
+        probs = {s.name: p for s, p in ranked}
+        order = [s for s, p in ranked if p >= self.settings.source_floor] or [ranked[0][0]]
+        return order, probs
+
+    def _check(
+        self, query: str, usable: list[Evidence], unresolved: list[Conflict], trace: Trace
+    ) -> tuple[float, float]:
+        if not usable:
+            return 0.0, 0.0
+        lines = [f"Query: {query}", "Accepted evidence:"] + [e.record.render() for e in usable]
+        if unresolved:
+            lines.append("Unresolved contradictions: " + "; ".join(f"{a} vs {b}" for a, b, _ in unresolved))
+        texts = " ".join(e.record.text for e in usable)
+        answers = self.jev.decide(
+            "\n".join(lines),
+            {
+                "sufficient": noul(SUFFICIENT, meta={"query": query, "text": texts}),
+                "underspecified": noul(UNDERSPECIFIED, meta={"query": query, "text": texts}),
+            },
+            trace,
+            "sufficiency",
+        )
+        return float(answers["sufficient"]["noul"]), float(answers["underspecified"]["noul"])
+
+    # ---- main loop ----------------------------------------------------
+
+    def run(self, question: str, budget: int | None = None) -> tuple[Result, Trace]:
+        s = self.settings
+        budget = s.budget if budget is None else budget
+        trace = Trace(question, self.name)
+        conn = BudgetedConnector(self.connector, budget, s.budget_unit, s.token_limit, trace)
+        cost0 = self.jev.cost_usd + self.llm.cost_usd
+        sources = conn.sources()
+        by_name = {src.name: src for src in sources}
+
+        def finish(action: str, answer: str, citations: list[str] | None = None, explanation: str = ""):
+            trace.add("answer", action=action, text=answer, citations=citations or [])
+            result = Result(
+                question=question,
+                action=action,
+                answer=answer,
+                citations=citations or [],
+                explanation=explanation,
+                calls_used=conn.calls,
+                budget=budget,
+                cost_usd=round(self.jev.cost_usd + self.llm.cost_usd - cost0, 8),
+                trace_id=trace.id,
+            )
+            trace.add("result", **result.model_dump(exclude={"question"}))
+            trace.save(s.trace_dir)
+            return result, trace
+
+        # 1. ambiguity, before spending budget
+        if check_ambiguity(self.jev, question, trace) >= s.ambiguity_threshold:
+            return finish("clarify", self.llm.clarify(question, []))
+
+        # 2. source selection before retrieval
+        order, probs = self._order(question, sources, trace)
+
+        # 3. budgeted retrieval loop; each pass searches deeper
+        evidence: dict[str, Evidence] = {}
+        usable: list[Evidence] = []
+        losers: dict[str, str] = {}
+        unresolved: list[Conflict] = []
+        p_suf = 0.0
+        done = False
+        pass_n = 0
+        while not done and not conn.exhausted:
+            pass_n += 1
+            found_new = False
+            for src in order:
+                if conn.exhausted:
+                    break
+                rnd = trace.begin("round", source=src.name, pass_n=pass_n)
+                try:
+                    records = conn.search(src.name, question, s.top_k * pass_n)
+                except BudgetExceeded:
+                    trace.end()
+                    break
+                new = [r for r in records if r.id not in evidence]
+                rnd["new_ids"] = [r.id for r in new]
+                if not new:
+                    rnd["decision"] = "no new evidence"
+                    trace.end()
+                    continue
+                found_new = True
+                for e in score_evidence(self.jev, question, new, by_name, s, self.today, trace):
+                    evidence[e.record.id] = e
+                everything = list(evidence.values())
+                mark_superseded(everything, s.supersede_penalty)
+                for e in everything:
+                    e.p_support = self.combiner.predict(e)
+                accepted = [e for e in everything if e.p_support >= s.accept_threshold]
+                trace.add(
+                    "support",
+                    p_support={e.record.id: round(e.p_support, 4) for e in everything},
+                    superseded={e.record.id: e.superseded_by for e in everything if e.superseded_by},
+                )
+
+                losers, unresolved = {}, []
+                for c in find_conflicts(self.jev, question, accepted, s.conflict_top_n, trace):
+                    winner = resolve(c, evidence, s.conflict_margin)
+                    if winner is None:
+                        unresolved.append(c)
+                    else:
+                        loser = c[1] if winner == c[0] else c[0]
+                        losers[loser] = winner
+                usable = sorted(
+                    (e for e in accepted if e.record.id not in losers),
+                    key=lambda e: e.p_support,
+                    reverse=True,
+                )
+
+                p_suf, p_under = self._check(question, usable, unresolved, trace)
+                rnd.update(p_sufficient=p_suf, p_underspecified=p_under)
+                if p_under >= s.ambiguity_threshold:
+                    rnd["decision"] = "clarify: query underspecified"
+                    trace.end()
+                    readings = sorted({e.record.topic or e.record.text[:40] for e in usable})
+                    return finish("clarify", self.llm.clarify(question, readings), [e.record.id for e in usable])
+                if p_suf >= s.sufficiency_threshold and not unresolved:
+                    rnd["decision"] = "stop: sufficient"
+                    trace.end()
+                    done = True
+                    break
+                rnd["decision"] = "continue: " + ("unresolved conflict" if unresolved else "insufficient")
+                trace.end()
+            if not found_new:
+                break
+
+        # 4. outcome
+        searched = [e["source"] for e in trace.of_type("retrieve")]
+        if not usable:
+            where = ", ".join(dict.fromkeys(searched)) or "no source (budget 0)"
+            return finish("withheld", f"No supporting evidence found. Searched: {where}.",
+                          explanation=self._explain(probs, searched, []))
+        sufficient = p_suf >= s.sufficiency_threshold
+        if unresolved:
+            action = "answered_with_conflict"
+            note = "These records contradict each other and neither clearly wins: " + "; ".join(
+                f"{a} vs {b}" for a, b, _ in unresolved
+            ) + ". Present both sides and say the answer is uncertain."
+        elif sufficient:
+            action = "answered"
+            note = ""
+        else:
+            found = ", ".join(e.record.id for e in usable)
+            return finish(
+                "withheld",
+                f"Not enough evidence to answer reliably. Partial evidence: {found}. "
+                "Missing: a record that directly answers the question.",
+                [],
+                self._explain(probs, searched, []),
+            )
+        stale = {e.record.id: e.superseded_by for e in usable if e.superseded_by}
+        notes = [f"{l} is contradicted by {w} (fresher or more authoritative)" for l, w in losers.items()]
+        notes += [f"{old} is outdated, superseded by {new}" for old, new in stale.items()]
+        note = " ".join([note] + notes).strip()
+        text, cites = self.llm.answer(question, usable, note)
+        if not cites or "insufficient evidence" in text.lower():
+            return finish("withheld", "The available evidence does not support an answer.",
+                          explanation=self._explain(probs, searched, []))
+        return finish(action, text, cites, self._explain(probs, searched, cites))
+
+    def _explain(self, probs: dict[str, float], searched: list[str], cites: list[str]) -> str:
+        searched_u = list(dict.fromkeys(searched))
+        if probs:
+            used = ", ".join(f"{n} (P={probs[n]:.2f})" for n in searched_u) or "nothing"
+            skipped = [n for n in probs if n not in searched_u]
+            parts = [f"Searched {used}"]
+            if skipped:
+                parts.append("skipped " + ", ".join(f"{n} (P={probs[n]:.2f})" for n in skipped))
+            text = "; ".join(parts) + "."
+        else:
+            text = f"Searched sources in fixed order: {', '.join(searched_u) or 'none'}."
+        if cites:
+            text += f" Answer based on {', '.join(cites)}."
+        return text
