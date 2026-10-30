@@ -1,0 +1,210 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 1400" width="1100" height="1400" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b45309"/>
+    </marker>
+    <style>
+      .t { font-size: 15px; font-weight: 600; fill: #0f172a; }
+      .s { font-size: 12.5px; fill: #334155; }
+      .xs { font-size: 11px; fill: #64748b; }
+      .lbl { font-size: 11.5px; font-weight: 600; fill: #b45309; }
+      .h { font-size: 13px; font-weight: 700; letter-spacing: 0.08em; }
+      .line { stroke: #475569; stroke-width: 1.6; fill: none; }
+      .amber { stroke: #b45309; stroke-width: 1.6; fill: none; }
+    </style>
+  </defs>
+
+  <rect width="1100" height="1400" fill="#ffffff"/>
+
+  <!-- Title -->
+  <text x="40" y="44" font-size="24" font-weight="700" fill="#0f172a">Context Selection Engine: workflow</text>
+  <text x="40" y="66" class="s">Where to look (before retrieval) · what to trust (after retrieval) · when to answer, ask, or withhold</text>
+
+  <!-- Phase brackets -->
+  <rect x="40" y="150" width="8" height="225" rx="4" fill="#2563eb"/>
+  <text transform="translate(30,262) rotate(-90)" text-anchor="middle" class="h" fill="#2563eb">BEFORE RETRIEVAL</text>
+  <rect x="40" y="440" width="8" height="520" rx="4" fill="#059669"/>
+  <text transform="translate(30,700) rotate(-90)" text-anchor="middle" class="h" fill="#059669">AFTER RETRIEVAL</text>
+
+  <!-- 0. Question -->
+  <rect x="120" y="85" width="500" height="44" rx="22" fill="#0f172a"/>
+  <text x="370" y="112" text-anchor="middle" font-size="15" font-weight="600" fill="#ffffff">Question  ·  "What is the API rate limit per key?"</text>
+  <line x1="370" y1="129" x2="370" y2="157" class="line" marker-end="url(#arr)"/>
+
+  <!-- 1. Ambiguity -->
+  <rect x="120" y="160" width="500" height="62" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+  <text x="140" y="185" class="t">1 · Ambiguity check</text>
+  <text x="140" y="206" class="s">Jev noul: "too vague to answer?"  (e.g. "Is it fixed?")  ·  spends no budget</text>
+  <line x1="620" y1="191" x2="700" y2="191" class="amber"/>
+  <text x="628" y="183" class="lbl">vague</text>
+  <line x1="370" y1="222" x2="370" y2="257" class="line" marker-end="url(#arr)"/>
+  <text x="378" y="245" class="xs">clear</text>
+
+  <!-- 2. Rank sources -->
+  <rect x="120" y="260" width="500" height="115" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+  <text x="140" y="285" class="t">2 · Rank sources  (one Jev call)</text>
+  <text x="140" y="304" class="s">Query + each source's description → P(source useful)</text>
+  <text x="140" y="328" class="s">tickets</text>
+  <rect x="230" y="318" width="243" height="13" rx="3" fill="#2563eb"/>
+  <text x="481" y="329" class="s">0.81</text>
+  <text x="140" y="347" class="s">conversations</text>
+  <rect x="230" y="337" width="165" height="13" rx="3" fill="#60a5fa"/>
+  <text x="403" y="348" class="s">0.55</text>
+  <text x="140" y="366" class="s">docs</text>
+  <rect x="230" y="356" width="36" height="13" rx="3" fill="#cbd5e1"/>
+  <text x="274" y="367" class="xs">0.12 · below floor, skipped</text>
+  <line x1="370" y1="375" x2="370" y2="418" class="line" marker-end="url(#arr)"/>
+
+  <!-- 3. Retrieval loop container -->
+  <rect x="100" y="420" width="540" height="545" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="6 5"/>
+  <text x="120" y="443" class="h" fill="#475569">3 · BUDGETED RETRIEVAL LOOP  ·  best source first, stop early</text>
+
+  <rect x="140" y="458" width="460" height="50" rx="8" fill="#ffffff" stroke="#64748b"/>
+  <text x="160" y="480" class="t">Search next source</text>
+  <text x="160" y="498" class="s">BM25 top-k · every call counted by the budget</text>
+  <line x1="370" y1="508" x2="370" y2="527" class="line" marker-end="url(#arr)"/>
+
+  <rect x="140" y="530" width="460" height="108" rx="8" fill="#d1fae5" stroke="#059669" stroke-width="1.3"/>
+  <text x="160" y="553" class="t">Score each record (4 factors)</text>
+  <text x="160" y="575" class="s">Relevance · Directness  →  Jev score (0–3), one call per round</text>
+  <text x="160" y="595" class="s">Authority  →  source prior × author role (lead eng &gt; intern)</text>
+  <text x="160" y="615" class="s">Freshness  →  age decay; older record on same topic = superseded</text>
+  <text x="160" y="631" class="xs">D-03 "100/min" (May) superseded by T-09 "120/min" (Oct)</text>
+  <line x1="370" y1="638" x2="370" y2="657" class="line" marker-end="url(#arr)"/>
+
+  <rect x="140" y="660" width="460" height="50" rx="8" fill="#d1fae5" stroke="#059669" stroke-width="1.3"/>
+  <text x="160" y="682" class="t">Combine → P(evidence supports)</text>
+  <text x="160" y="700" class="s">Logistic model fitted on practice questions · calibrated (Brier, ECE)</text>
+  <line x1="370" y1="710" x2="370" y2="729" class="line" marker-end="url(#arr)"/>
+
+  <rect x="140" y="732" width="460" height="62" rx="8" fill="#d1fae5" stroke="#059669" stroke-width="1.3"/>
+  <text x="160" y="755" class="t">Conflict check</text>
+  <text x="160" y="775" class="s">Jev choice on top pairs: agree / contradict / unrelated</text>
+  <text x="160" y="789" class="xs">Contradiction → fresher + more authoritative wins; too close → unresolved</text>
+  <line x1="370" y1="794" x2="370" y2="813" class="line" marker-end="url(#arr)"/>
+
+  <rect x="140" y="816" width="460" height="56" rx="8" fill="#d1fae5" stroke="#059669" stroke-width="1.3"/>
+  <text x="160" y="839" class="t">Sufficiency + underspecified check</text>
+  <text x="160" y="858" class="s">Jev noul ×2: "enough to answer?" · "could the query mean two things?"</text>
+  <line x1="370" y1="872" x2="370" y2="891" class="line" marker-end="url(#arr)"/>
+
+  <rect x="210" y="894" width="320" height="50" rx="25" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+  <text x="370" y="916" text-anchor="middle" class="t">Decide</text>
+  <text x="370" y="934" text-anchor="middle" class="xs">sufficient? clear? conflicts resolved? budget left?</text>
+
+  <!-- loop back -->
+  <path d="M210,919 L120,919 L120,483 L137,483" class="amber" marker-end="url(#arrA)"/>
+  <text x="113" y="700" class="lbl" transform="rotate(-90,113,700)" text-anchor="middle">insufficient + budget left → next source</text>
+
+  <!-- underspecified to clarify line -->
+  <path d="M530,919 L700,919" class="amber"/>
+  <text x="540" y="911" class="lbl">two meanings</text>
+  <!-- clarify spine -->
+  <path d="M700,191 L700,1012" class="amber" marker-end="url(#arrA)"/>
+
+  <!-- to outcomes -->
+  <line x1="370" y1="944" x2="370" y2="985" class="line"/>
+  <path d="M227,985 L932,985" class="line"/>
+  <line x1="227" y1="985" x2="227" y2="1012" class="line" marker-end="url(#arr)"/>
+  <line x1="462" y1="985" x2="462" y2="1012" class="line" marker-end="url(#arr)"/>
+  <line x1="932" y1="985" x2="932" y2="1012" class="line" marker-end="url(#arr)"/>
+  <text x="235" y="1003" class="xs">sufficient</text>
+  <text x="470" y="1003" class="xs">conflict unresolved</text>
+  <text x="940" y="1003" class="xs">budget spent</text>
+
+  <!-- 4. Outcomes -->
+  <text x="120" y="1036" class="h" fill="#475569" dy="-24"></text>
+  <rect x="120" y="1015" width="215" height="105" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="138" y="1040" class="t">Answered</text>
+  <text x="138" y="1060" class="s">LLM writes from accepted</text>
+  <text x="138" y="1076" class="s">evidence only, cites [IDs]</text>
+  <text x="138" y="1096" class="xs">"120/min [T-09], was 100 [D-03]"</text>
+  <text x="138" y="1111" class="xs">+ why these sources</text>
+
+  <rect x="355" y="1015" width="215" height="105" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="373" y="1040" class="t">Answered with conflict</text>
+  <text x="373" y="1060" class="s">Both sides shown,</text>
+  <text x="373" y="1076" class="s">uncertainty stated</text>
+
+  <rect x="590" y="1015" width="215" height="105" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <text x="608" y="1040" class="t">Clarify</text>
+  <text x="608" y="1060" class="s">"Atlas the search service,</text>
+  <text x="608" y="1076" class="s">or Atlas the mobile app?"</text>
+
+  <rect x="825" y="1015" width="235" height="105" rx="10" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+  <text x="843" y="1040" class="t">Withheld</text>
+  <text x="843" y="1060" class="s">What was found + what is</text>
+  <text x="843" y="1076" class="s">missing · no guessing</text>
+
+  <!-- Right column panels -->
+  <rect x="760" y="85" width="300" height="140" rx="10" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="778" y="110" class="t">Sources · one connector interface</text>
+  <text x="778" y="132" class="s">docs · conversations · tickets</text>
+  <text x="778" y="154" class="s">Adapters: Mock · Organizer sandbox</text>
+  <text x="778" y="172" class="s">· MCP servers (one per source)</text>
+  <text x="778" y="196" class="xs">Engine also runs as an MCP server:</text>
+  <text x="778" y="212" class="xs">answer · get_trace · list_sources</text>
+
+  <rect x="760" y="250" width="300" height="190" rx="10" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="778" y="275" class="t">Decision layer</text>
+  <text x="778" y="297" class="s">TypeSafe Jev (typesafe/jev-1.13)</text>
+  <text x="778" y="317" class="s">noul → probability</text>
+  <text x="778" y="335" class="s">choice → option + probabilities</text>
+  <text x="778" y="353" class="s">score → ordinal level</text>
+  <text x="778" y="377" class="xs">Typed output, ≈ $0.00001 per decision</text>
+  <text x="778" y="395" class="xs">Swappable: rule-based heuristic decider</text>
+  <text x="778" y="413" class="xs">Failure → retry ×2 → neutral fallback, logged</text>
+
+  <rect x="760" y="465" width="300" height="225" rx="10" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="778" y="490" class="t">Trace log (judges read this)</text>
+  <text x="778" y="512" class="s">Every step is an event with</text>
+  <text x="778" y="529" class="s">id · parent · timestamp</text>
+  <g font-family="ui-monospace, Menlo, Consolas, monospace" font-size="11.5" fill="#334155">
+    <text x="778" y="555">e0  ambiguity   p=0.08</text>
+    <text x="778" y="572">e1  rank        tickets 0.81 …</text>
+    <text x="778" y="589">e2  round       tickets</text>
+    <text x="778" y="606">  e3  retrieve  T-09 D-03 C-04</text>
+    <text x="778" y="623">  e4  score     rel dir auth fresh</text>
+    <text x="778" y="640">  e5  conflict  T-09 vs C-04</text>
+    <text x="778" y="657">  e6  sufficient p=0.88 → stop</text>
+    <text x="778" y="674">e7  answer      cites T-09</text>
+  </g>
+
+  <rect x="760" y="715" width="300" height="150" rx="10" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="778" y="740" class="t">Budget</text>
+  <text x="778" y="762" class="s">Set by organizers: calls, tokens, or both</text>
+  <text x="778" y="780" class="s">Discovery is free; search is counted</text>
+  <text x="778" y="798" class="s">Hard stop when spent</text>
+  <text x="778" y="822" class="xs">Early stop on "sufficient" saves budget;</text>
+  <text x="778" y="838" class="xs">unused budget is reported as efficiency</text>
+
+  <!-- Evaluation ladder -->
+  <rect x="40" y="1160" width="1020" height="200" rx="14" fill="#0f172a"/>
+  <text x="64" y="1192" font-size="16" font-weight="700" fill="#ffffff">Proof: baseline ladder, same budget for every system</text>
+  <g font-size="13">
+    <rect x="64" y="1210" width="230" height="78" rx="8" fill="#1e293b" stroke="#475569"/>
+    <text x="80" y="1234" font-weight="700" fill="#f8fafc">B0 · naive</text>
+    <text x="80" y="1254" fill="#cbd5e1">No ranking, no checks</text>
+    <text x="80" y="1272" fill="#94a3b8" font-size="11.5">everything to the LLM</text>
+
+    <rect x="310" y="1210" width="230" height="78" rx="8" fill="#1e293b" stroke="#f59e0b"/>
+    <text x="326" y="1234" font-weight="700" fill="#fbbf24">B1 · required baseline</text>
+    <text x="326" y="1254" fill="#cbd5e1">Engine minus source ranking</text>
+    <text x="326" y="1272" fill="#94a3b8" font-size="11.5">isolates "where to look"</text>
+
+    <rect x="556" y="1210" width="230" height="78" rx="8" fill="#1e293b" stroke="#475569"/>
+    <text x="572" y="1234" font-weight="700" fill="#f8fafc">Engine · heuristic</text>
+    <text x="572" y="1254" fill="#cbd5e1">Rules instead of Jev</text>
+    <text x="572" y="1272" fill="#94a3b8" font-size="11.5">justifies the model choice</text>
+
+    <rect x="802" y="1210" width="234" height="78" rx="8" fill="#1e293b" stroke="#34d399"/>
+    <text x="818" y="1234" font-weight="700" fill="#6ee7b7">Engine · full</text>
+    <text x="818" y="1254" fill="#cbd5e1">Ranking + checks + Jev</text>
+    <text x="818" y="1272" fill="#94a3b8" font-size="11.5">our system</text>
+  </g>
+  <text x="64" y="1320" font-size="13" fill="#e2e8f0">Measured: answer accuracy · evidence precision &amp; recall · correct clarify/withhold · calls &amp; cost per question · calibration (Brier, ECE) for every probability</text>
+  <text x="64" y="1342" font-size="12" fill="#94a3b8">Engine vs B1 = value of query-aware source selection · B1 vs B0 = value of evidence assessment · Engine vs heuristic = value of Jev</text>
+</svg>
