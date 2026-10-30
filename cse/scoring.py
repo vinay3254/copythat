@@ -1,0 +1,82 @@
+"""After retrieval: evidence scoring on relevance, directness, authority, freshness (R4)."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from cse.config import Settings
+from cse.jev import Decider, score
+from cse.trace import Trace
+from cse.types import Evidence, Record, Source
+
+RELEVANCE_LEVELS = ["off-topic", "mentions topic", "related", "highly relevant"]
+DIRECTNESS_LEVELS = ["no answer", "mentions topic", "partial answer", "direct answer"]
+ROLE_WEIGHT = {"lead_engineer": 1.0, "pm": 0.9, "engineer": 0.8, "support": 0.6, "intern": 0.4}
+UNKNOWN_ROLE_WEIGHT = 0.75
+
+
+def freshness(d: date | None, today: date, half_life_days: float) -> float:
+    if d is None:
+        return 0.5
+    age = max((today - d).days, 0)
+    return 0.5 ** (age / half_life_days)
+
+
+def authority(record: Record, source: Source) -> float:
+    return source.authority_prior * ROLE_WEIGHT.get(record.author_role or "", UNKNOWN_ROLE_WEIGHT)
+
+
+def mark_superseded(evidence: list[Evidence], penalty: float) -> None:
+    """Older records on the same topic as a newer one are outdated."""
+    by_topic: dict[str, list[Evidence]] = {}
+    for e in evidence:
+        if e.record.topic and e.record.date:
+            by_topic.setdefault(e.record.topic, []).append(e)
+    for group in by_topic.values():
+        newest = max(group, key=lambda e: e.record.date)
+        for e in group:
+            if e is not newest and e.superseded_by is None:
+                e.superseded_by = newest.record.id
+                e.freshness *= penalty
+
+
+def score_evidence(
+    jev: Decider,
+    query: str,
+    records: list[Record],
+    sources: dict[str, Source],
+    settings: Settings,
+    today: date,
+    trace: Trace,
+) -> list[Evidence]:
+    if not records:
+        return []
+    state = "\n".join([f"Query: {query}", "Evidence:"] + [f"{i}. {r.render()}" for i, r in enumerate(records)])
+    questions = {}
+    for i, r in enumerate(records):
+        meta = {"query": query, "text": r.text}
+        questions[f"rel_{i}"] = score(f"How relevant is evidence {i} to the query?", RELEVANCE_LEVELS, meta)
+        questions[f"dir_{i}"] = score(
+            f"How directly does evidence {i} answer the query?", DIRECTNESS_LEVELS, meta
+        )
+    answers = jev.decide(state, questions, trace, "score_evidence")
+    out = []
+    for i, r in enumerate(records):
+        src = sources.get(r.source, Source(name=r.source, description=""))
+        e = Evidence(
+            record=r,
+            relevance=float(answers[f"rel_{i}"]["score"]),
+            directness=float(answers[f"dir_{i}"]["score"]),
+            authority=authority(r, src),
+            freshness=freshness(r.date, today, settings.half_life_days),
+        )
+        trace.add(
+            "score",
+            id=r.id,
+            relevance=e.relevance,
+            directness=e.directness,
+            authority=round(e.authority, 3),
+            freshness=round(e.freshness, 3),
+        )
+        out.append(e)
+    return out
