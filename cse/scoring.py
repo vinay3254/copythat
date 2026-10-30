@@ -13,6 +13,7 @@ RELEVANCE_LEVELS = ["off-topic", "mentions topic", "related", "highly relevant"]
 DIRECTNESS_LEVELS = ["no answer", "mentions topic", "partial answer", "direct answer"]
 ROLE_WEIGHT = {"lead_engineer": 1.0, "pm": 0.9, "engineer": 0.8, "support": 0.6, "intern": 0.4}
 UNKNOWN_ROLE_WEIGHT = 0.75
+SUPERSEDE_AUTHORITY = 0.75  # a newer record must have at least this share of the older one's authority
 
 
 def freshness(d: date | None, today: date, half_life_days: float) -> float:
@@ -27,16 +28,22 @@ def authority(record: Record, source: Source) -> float:
 
 
 def mark_superseded(evidence: list[Evidence], penalty: float) -> None:
-    """Older records on the same topic as a newer one are outdated."""
+    """Older records on the same topic as a newer one are outdated.
+
+    Only a comparably authoritative newer record supersedes: a junior's chat
+    guess posted after an official ticket must not make the ticket "outdated".
+    """
     by_topic: dict[str, list[Evidence]] = {}
     for e in evidence:
         if e.record.topic and e.record.date:
             by_topic.setdefault(e.record.topic, []).append(e)
     for group in by_topic.values():
-        newest = max(group, key=lambda e: e.record.date)
         for e in group:
-            if e is not newest and e.superseded_by is None:
-                e.superseded_by = newest.record.id
+            if e.superseded_by is not None:
+                continue
+            newer = [n for n in group if n.record.date > e.record.date and n.authority >= SUPERSEDE_AUTHORITY * e.authority]
+            if newer:
+                e.superseded_by = max(newer, key=lambda n: n.record.date).record.id
                 e.freshness *= penalty
 
 

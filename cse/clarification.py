@@ -22,8 +22,20 @@ def record_readings(records):
     return labels
 
 
-def clarifying_question(records):
-    labels = record_readings(records)
+_GENERIC = {"what", "who", "which", "did", "does", "work", "worked", "status", "current", "the", "is", "it", "on", "of"}
+
+
+def _matching(records, question):
+    """Records whose name or title shares a word with the question; all records if none do."""
+    words = {w for w in re.findall(r"[a-z0-9]+", question.lower()) if w not in _GENERIC and len(w) > 2}
+    if not words:
+        return records
+    hits = [r for r in records if words & set(re.findall(r"[a-z0-9]+", (record_readings([r]) or [""])[0].lower()))]
+    return hits or records
+
+
+def clarifying_question(records, question=""):
+    labels = record_readings(_matching(records, question) if question else records)
     if not labels:
         return 'Could you specify which person, project, or topic you mean?'
     return 'Which do you mean: ' + ', or '.join(labels[:6]) + '?'

@@ -42,3 +42,23 @@ def test_score_evidence_single_jev_call(records):
     assert len(f.calls[0][1]) == 6
     assert all(e.relevance == 2.0 and e.directness == 2.0 for e in ev)
     assert all(q["meta"]["text"] for q in f.calls[0][1].values())
+
+
+def test_low_authority_newer_record_does_not_supersede_authoritative_one():
+    from datetime import date as d
+    ticket = Evidence(record=Record(id="T", source="tickets", text="timeout 45s", date=d(2026, 10, 21), topic="PR-1"),
+                      authority=0.8, freshness=0.9)
+    chat = Evidence(record=Record(id="M", source="conversations", text="maybe 90s?", date=d(2026, 10, 22), topic="PR-1"),
+                    authority=0.2, freshness=0.95)
+    mark_superseded([ticket, chat], penalty=0.3)
+    assert ticket.superseded_by is None and ticket.freshness == 0.9
+
+
+def test_comparably_authoritative_newer_record_still_supersedes():
+    from datetime import date as d
+    doc = Evidence(record=Record(id="D", source="docs", text="100/min", date=d(2026, 5, 1), topic="rate"),
+                   authority=0.9, freshness=0.5)
+    ticket = Evidence(record=Record(id="T", source="tickets", text="120/min", date=d(2026, 10, 15), topic="rate"),
+                      authority=0.8, freshness=0.95)
+    mark_superseded([doc, ticket], penalty=0.3)
+    assert doc.superseded_by == "T"

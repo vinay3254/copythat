@@ -55,3 +55,8 @@ def resolve(conflict: Conflict, by_id: dict[str, Evidence], margin: float) -> st
     if abs(ca - cb) < margin:
         return None
     return a if ca > cb else b
+
+
+def drop_settled(unresolved: list[Conflict], losers: dict[str, str]) -> list[Conflict]:
+    """A contradiction where either side already lost to a better record no longer matters."""
+    return [c for c in unresolved if c[0] not in losers and c[1] not in losers]

@@ -208,3 +208,8 @@ def test_sufficiency_state_includes_today():
     engine(jev).run("What is the current login session timeout?", budget=6)
     states = [st for st, qs in jev.calls if "sufficient" in qs]
     assert states and all("Today: 2026-10-30" in st for st in states)
+
+
+def test_sufficiency_instruction_covers_yes_no_claim_questions():
+    from cse.pipeline import SUFFICIENT
+    assert "yes/no" in SUFFICIENT and "establishes" in SUFFICIENT

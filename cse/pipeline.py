@@ -10,7 +10,7 @@ from datetime import date
 from cse.clarification import clarifying_question, readable_text
 from cse.calibrate import Combiner
 from cse.config import Settings
-from cse.conflicts import Conflict, find_conflicts, resolve
+from cse.conflicts import drop_settled, Conflict, find_conflicts, resolve
 from cse.connectors.base import Connector
 from cse.connectors.budget import BudgetedConnector, BudgetExceeded
 from cse.jev import Decider, noul
@@ -23,6 +23,9 @@ from cse.types import Evidence, Result, Source
 
 SUFFICIENT = (
     "True when the accepted evidence fully and consistently answers the query. "
+    "For yes/no questions about whether some source, message or claim establishes or is correct about a fact, "
+    "it is also True when the evidence shows the authoritative value of that fact, because the answer can then be given "
+    "(for example: chat messages do not establish it; the ticket does). "
     "False when key facts are missing, only loosely related, or contradictory."
 )
 UNDERSPECIFIED = (
@@ -216,6 +219,7 @@ class Engine:
                     else:
                         loser = c[1] if winner == c[0] else c[0]
                         losers[loser] = winner
+                unresolved = drop_settled(unresolved, losers)
                 usable = sorted(
                     (e for e in accepted if e.record.id not in losers),
                     key=lambda e: e.p_support,
@@ -240,7 +244,7 @@ class Engine:
                 if p_under >= s.underspecified_threshold:
                     rnd["decision"] = "clarify: query underspecified"
                     trace.end()
-                    return finish("clarify", clarifying_question([e.record for e in usable]), [e.record.id for e in usable])
+                    return finish("clarify", clarifying_question([e.record for e in usable], question), [e.record.id for e in usable])
                 searched_n = len({e["source"] for e in trace.of_type("retrieve")})
                 need = min(s.min_sources_before_stop, len(order))
                 if p_suf >= s.sufficiency_threshold and not unresolved and searched_n >= need:

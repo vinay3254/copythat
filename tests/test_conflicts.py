@@ -38,3 +38,10 @@ def test_resolve_ignores_saturated_support(records):
     by = {"A": Evidence(record=records[0], p_support=0.985, authority=0.8, freshness=0.9),
           "B": Evidence(record=records[1], p_support=0.96, authority=0.2, freshness=0.47)}
     assert resolve(("A", "B", 0.9), by, 0.15) == "A"
+
+
+def test_conflicts_between_records_that_already_lost_are_dropped():
+    from cse.conflicts import drop_settled
+    unresolved = [("M", "D", 0.9), ("A", "B", 0.8)]
+    losers = {"M": "T", "D": "T"}
+    assert drop_settled(unresolved, losers) == [("A", "B", 0.8)]
