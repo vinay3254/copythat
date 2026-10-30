@@ -328,6 +328,15 @@ def make_handler(app: WebApp, static_dir: Path):
             session_id = get_session_id_from_headers(self.headers)
             return app.auth.get_user_by_session(session_id) if session_id else None
 
+        def _redirect_uri(self, provider: str) -> str:
+            host = self.headers.get("Host", f"127.0.0.1:{app.port}")
+            h_lower = host.lower()
+            if h_lower.startswith("localhost") or h_lower.startswith("127.0.0.1") or h_lower.startswith("172.") or h_lower.startswith("192.168."):
+                proto = "http"
+            else:
+                proto = "https" if (self.headers.get("X-Forwarded-Proto") == "https" or app.tunnel_url) else "http"
+            return f"{proto}://{host}/api/auth/callback/{provider}"
+
         def _guard(self, local_only: bool = False, require_auth: bool = True) -> bool:
             """True when the request may proceed; otherwise an error response has been sent."""
             local = is_direct_local(getattr(self, "client_address", ("127.0.0.1", 0))[0], self.headers)
@@ -359,9 +368,7 @@ def make_handler(app: WebApp, static_dir: Path):
                 if not (app.settings.google_client_id and app.settings.google_client_secret):
                     return self._json(400, {"error": "Google OAuth is not configured in .env"})
                 state = secrets.token_urlsafe(24)
-                host = self.headers.get("Host", f"127.0.0.1:{app.port}")
-                proto = "https" if (self.headers.get("X-Forwarded-Proto") == "https" or app.tunnel_url) else "http"
-                redirect_uri = f"{proto}://{host}/api/auth/callback/google"
+                redirect_uri = self._redirect_uri("google")
                 auth_url = get_google_auth_url(app.settings.google_client_id, redirect_uri, state)
                 self.send_response(302)
                 self.send_header("Set-Cookie", f"cse_oauth_state={state}:google; Path=/; HttpOnly; SameSite=Lax; Max-Age=600")
@@ -372,9 +379,7 @@ def make_handler(app: WebApp, static_dir: Path):
                 if not (app.settings.github_client_id and app.settings.github_client_secret):
                     return self._json(400, {"error": "GitHub OAuth is not configured in .env"})
                 state = secrets.token_urlsafe(24)
-                host = self.headers.get("Host", f"127.0.0.1:{app.port}")
-                proto = "https" if (self.headers.get("X-Forwarded-Proto") == "https" or app.tunnel_url) else "http"
-                redirect_uri = f"{proto}://{host}/api/auth/callback/github"
+                redirect_uri = self._redirect_uri("github")
                 auth_url = get_github_auth_url(app.settings.github_client_id, redirect_uri, state)
                 self.send_response(302)
                 self.send_header("Set-Cookie", f"cse_oauth_state={state}:github; Path=/; HttpOnly; SameSite=Lax; Max-Age=600")
@@ -388,9 +393,7 @@ def make_handler(app: WebApp, static_dir: Path):
                 expected_state, _ = get_oauth_state_from_headers(self.headers)
                 if not code or not state or state != expected_state:
                     return self._json(400, {"error": "Invalid or expired OAuth state parameter"})
-                host = self.headers.get("Host", f"127.0.0.1:{app.port}")
-                proto = "https" if (self.headers.get("X-Forwarded-Proto") == "https" or app.tunnel_url) else "http"
-                redirect_uri = f"{proto}://{host}/api/auth/callback/google"
+                redirect_uri = self._redirect_uri("google")
                 try:
                     user = exchange_google_code(code, app.settings.google_client_id, app.settings.google_client_secret, redirect_uri)
                     session_id = app.auth.create_session(user)
@@ -408,9 +411,7 @@ def make_handler(app: WebApp, static_dir: Path):
                 expected_state, _ = get_oauth_state_from_headers(self.headers)
                 if not code or not state or state != expected_state:
                     return self._json(400, {"error": "Invalid or expired OAuth state parameter"})
-                host = self.headers.get("Host", f"127.0.0.1:{app.port}")
-                proto = "https" if (self.headers.get("X-Forwarded-Proto") == "https" or app.tunnel_url) else "http"
-                redirect_uri = f"{proto}://{host}/api/auth/callback/github"
+                redirect_uri = self._redirect_uri("github")
                 try:
                     user = exchange_github_code(code, app.settings.github_client_id, app.settings.github_client_secret, redirect_uri)
                     session_id = app.auth.create_session(user)
