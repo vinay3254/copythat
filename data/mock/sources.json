@@ -1,0 +1,5 @@
+[
+  {"name": "docs", "description": "Official product and engineering documentation: configuration defaults, policies, how-to guides, architecture overviews", "record_types": ["guide", "policy", "reference"], "date_range": ["2025-01-01", "2026-10-30"], "authority_prior": 0.9},
+  {"name": "conversations", "description": "Team chat threads: informal discussion, decisions in progress, announcements, root-cause chatter", "record_types": ["message", "thread"], "date_range": ["2026-01-01", "2026-10-30"], "authority_prior": 0.5},
+  {"name": "tickets", "description": "Issue tracker: bug reports, incidents, fixes, configuration changes, feature requests with status", "record_types": ["bug", "incident", "change", "request"], "date_range": ["2025-06-01", "2026-10-30"], "authority_prior": 0.8}
+]
