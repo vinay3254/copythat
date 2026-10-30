@@ -20,10 +20,11 @@ Decision points are handled by [TypeSafe Jev](https://typesafe.ai/blog/introduci
 6. [Baseline and evaluation](#6-baseline-and-evaluation)
 7. [Retrieval trace log](#7-retrieval-trace-log)
 8. [Optional extensions](#8-optional-extensions)
-9. [Jev API reference](#9-jev-api-reference)
-10. [Project layout](#10-project-layout)
-11. [Setup and usage](#11-setup-and-usage)
-12. [Build timeline (24 h, solo)](#12-build-timeline-24-h-solo)
+9. [MCP integration](#9-mcp-integration)
+10. [Jev API reference](#10-jev-api-reference)
+11. [Project layout](#11-project-layout)
+12. [Setup and usage](#12-setup-and-usage)
+13. [Build timeline (24 h, solo)](#13-build-timeline-24-h-solo)
 
 ---
 
@@ -49,7 +50,7 @@ Every requirement from the challenge brief, mapped to where it is handled.
 |---|---|---|
 | S1 | Sandbox of documents, conversations, and tickets | Loaded through `connectors/`; a mock implementation with the same interface lets the pipeline run before the sandbox arrives. |
 | S2 | Common connector interface or mock APIs | `connectors/base.py` defines one interface; an adapter maps it to the organizer API. Swapping data needs no pipeline change. |
-| S3 | Production platform integrations not required | None are built. |
+| S3 | Production platform integrations not required | None are built. Sources can be reached over **MCP**, matching the brief's framing ("documents, repositories, conversations, and tickets through MCP or similar integrations"); see [9](#9-mcp-integration). |
 | S4 | Dataset contains relevant, irrelevant, **outdated**, and **conflicting** information | Irrelevant: filtered by source ranking and relevance score. Outdated: freshness decay plus supersession. Conflicting: explicit conflict check. |
 | S5 | Organizers define retrieval budgets | The budget is read from config or the CLI flag `--budget`, never hard-coded. |
 | S6 | Practice questions with supporting evidence | Used to (a) tune Jev instructions, (b) fit the calibration model, and (c) measure evidence precision and recall against the gold evidence. |
@@ -79,6 +80,7 @@ Every requirement from the challenge brief, mapped to where it is handled.
 | X1 | Adaptive source selection | Per (query-type, source) Beta priors updated from outcomes and blended with Jev's P(useful) — [8.1](#81-adaptive-source-selection) |
 | X2 | Feedback-based improvement | Thumbs up/down or gold labels update the priors and refit the calibrator — [8.2](#82-feedback-based-improvement) |
 | X3 | Visualization of changing evidence weights | Streamlit view of source probabilities and evidence scores per retrieval round — [8.3](#83-evidence-weight-visualization) |
+| X4 | Agent integration over MCP (our addition) | Engine exposed as an MCP server so any MCP agent can call it; sources reachable through an MCP client adapter — [9](#9-mcp-integration) |
 
 ---
 
@@ -274,7 +276,65 @@ Streamlit page: source probability bars, then per-round evidence scores, showing
 
 ---
 
-## 9. Jev API reference
+## 9. MCP integration
+
+The brief frames the problem around agents that reach sources "through MCP or similar integrations". The engine supports MCP on both sides.
+
+```mermaid
+flowchart LR
+    AG[Any MCP agent<br/>Claude Desktop / Claude Code / Cursor] -- "tool: answer()" --> SRV[Engine MCP server]
+    SRV --> P[Pipeline]
+    P --> CON[Connector interface]
+    CON --> MOCK[Mock / sandbox adapter]
+    CON --> MCPC[MCP client adapter]
+    MCPC -- list_tools / call_tool --> S1[Docs MCP server]
+    MCPC --> S2[Conversations MCP server]
+    MCPC --> S3[Tickets MCP server]
+```
+
+### 9.1 Input side: sources over MCP (client adapter)
+
+- `connectors/mcp_client.py` implements the same connector interface as the mock and sandbox adapters, so the pipeline does not change.
+- **Source metadata for ranking (R2)** comes from MCP discovery: server name, `list_tools` tool descriptions and input schemas, and `list_resources` descriptions. These go into Jev's `state` for the source-ranking call.
+- **Budget (R3):** every `call_tool` / `read_resource` passes through the `BudgetedConnector`, so MCP calls count against the same budget. Discovery calls (`list_tools`) are cached once per session and are not counted as retrieval.
+- **Trace (E5):** each MCP call is logged with server, tool, arguments, and returned record IDs.
+- If the organizers' interface is not MCP, `scripts/serve_sandbox_mcp.py` wraps the sandbox as three small FastMCP servers (docs, conversations, tickets), so the MCP path can still be demonstrated.
+
+### 9.2 Output side: the engine as an MCP server
+
+`cse/mcp_server.py` (FastMCP) exposes:
+
+| Tool | Input | Output |
+|---|---|---|
+| `answer` | `question: str`, `budget: int` (optional) | answer text, citations, source-selection explanation, action taken (answered / clarify / withheld), trace ID |
+| `get_trace` | `trace_id: str` | full JSON trace for inspection |
+| `list_sources` | none | registered sources with metadata and current priors |
+
+Any MCP agent can then delegate "where to look and what to trust" to the engine. Demo: ask Claude a question in Claude Desktop or Claude Code, watch it call `answer`, then open the trace.
+
+Register with Claude Code:
+
+```bash
+claude mcp add context-engine -- python -m cse.mcp_server
+```
+
+Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "context-engine": {
+      "command": "python",
+      "args": ["-m", "cse.mcp_server"],
+      "env": {"OPENROUTER_API_KEY": "..."}
+    }
+  }
+}
+```
+
+---
+
+## 10. Jev API reference
 
 Jev is **not** available on `/chat/completions`. Use the decisions endpoint:
 
@@ -311,12 +371,12 @@ Cost: about 300–450 input tokens per call, roughly $0.00001–0.00002. Output 
 
 ---
 
-## 10. Project layout
+## 11. Project layout
 
 ```
 context-selection-engine/
 ├── cse/
-│   ├── connectors/      # base interface, sandbox adapter, mock, budget wrapper
+│   ├── connectors/      # base interface, sandbox adapter, mock, mcp_client, budget wrapper
 │   ├── jev.py           # decisions API client (noul/choice/score), retries
 │   ├── llm.py           # answer generation via OpenRouter chat
 │   ├── ranking.py       # ambiguity + source ranking
@@ -326,7 +386,10 @@ context-selection-engine/
 │   ├── pipeline.py      # main loop: rank → retrieve → score → check → answer
 │   ├── baseline.py      # uniform retrieval baseline
 │   ├── trace.py         # JSON trace writer
-│   └── eval.py          # metrics, results table
+│   ├── eval.py          # metrics, results table
+│   └── mcp_server.py    # engine exposed as an MCP server (FastMCP)
+├── scripts/
+│   └── serve_sandbox_mcp.py  # wraps sandbox sources as MCP servers
 ├── app.py               # Streamlit view (optional)
 ├── traces/              # per-question trace logs
 ├── reports/             # results.md, calibration.md, plots
@@ -337,7 +400,7 @@ context-selection-engine/
 
 ---
 
-## 11. Setup and usage
+## 12. Setup and usage
 
 ```bash
 git clone https://github.com/vinay3254/context-selection-engine.git
@@ -356,13 +419,16 @@ python -m cse.eval --system both --budget 6
 
 # optional UI
 streamlit run app.py
+
+# run the engine as an MCP server
+python -m cse.mcp_server
 ```
 
 **Never commit `.env`.** It is listed in `.gitignore`.
 
 ---
 
-## 12. Build timeline (24 h, solo)
+## 13. Build timeline (24 h, solo)
 
 | Hours | Work |
 |---|---|
@@ -374,7 +440,8 @@ streamlit run app.py
 | 11–15 | Sleep |
 | 15–17 | Tune Jev instructions; fit and evaluate the calibrator |
 | 17–19 | Full run, results table, trace review |
-| 19–21 | Streamlit view (optional extensions) |
+| 19–20 | MCP server for the engine; MCP client adapter if organizers use MCP |
+| 20–21 | Streamlit view (optional extensions) |
 | 21–24 | Buffer, demo script, slides |
 
-Everything that does not depend on organizer data (Jev client, budget wrapper, trace writer, metrics, mock connector) is built **before** the event.
+Everything that does not depend on organizer data (Jev client, budget wrapper, trace writer, metrics, mock connector, MCP server and MCP client adapter) is built **before** the event.
