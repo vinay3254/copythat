@@ -93,3 +93,21 @@ def test_scoring_attaches_image_assets_to_jev(tmp_path):
                    image_for=store.image_for)
     assert "img0" in jev.assets[-1]
     assert "img0" in jev.calls[-1][1]["rel_0"]["instructions"]
+
+
+def test_scanned_pdf_is_read_page_by_page(tmp_path):
+    from pathlib import Path
+    pdf = Path("/home/vinay/Downloads/G1.pdf")
+    import pytest
+    if not pdf.exists():
+        pytest.skip("sample scanned PDF not available")
+    store = UploadStore(tmp_path / "u.db")
+    pages = []
+
+    def transcribe(b64):
+        pages.append(b64)
+        return f"Page text number {len(pages)} about context selection"
+
+    n = store.add("G1.pdf", pdf.read_bytes(), transcribe=transcribe)
+    assert len(pages) == 5 and n >= 5
+    assert "Page 3" in store.search("context selection", 10)[2].text or any("Page 3" in r.text for r in store.search("context selection", 10))
