@@ -16,10 +16,12 @@
 - Jev calls go to `POST {base_url}/alpha/decisions` with `base_url = https://openrouter.ai/api`. Never call Jev on `/chat/completions`.
 - Jev question shapes: `noul` → `instructions`; `choice` → `instructions` plus `criteria: dict[str, str]`; `score` → `instructions` plus `criteria: list[str]` (ordered levels, returns expected level).
 - The API key comes only from `OPENROUTER_API_KEY` (env or `.env`). `.env` is never committed.
-- Budget counts retrieval calls (`search`). Source discovery (`sources()`, MCP `list_tools`) is not counted.
+- Budget value **and unit** are configurable: `budget_unit = "calls" | "tokens" | "both"`, default `"calls"` (assumption until organizers confirm, README "Assumptions"). Source discovery (`sources()`, MCP `list_tools`) is never counted. Tokens are counted as `len(record.text) // 4` per returned record.
+- Every system in the evaluation (B0, B1, heuristic engine, engine) runs under the **same** budget value and unit.
 - Unit tests never hit the network. They use `FakeJev` and `FakeLLM`. Live tests are marked `@pytest.mark.live` and skip without a key.
 - Commits are authored by the repo owner only, with no co-author trailers (owner's instruction).
-- Any number called a "probability" in output or reports must come from Jev directly or from the fitted combiner (S7).
+- Every value called a "probability" in output or reports must have a calibration row in `reports/calibration.md` (S7): source usefulness, ambiguity, evidence support, sufficiency, underspecification. Contradiction strength is called a "score".
+- All Jev calls go through the `Decider` protocol, so `HeuristicDecider` can replace `JevClient` without other changes (S8).
 
 ## Review Focus
 
@@ -44,14 +46,15 @@
 | `cse/connectors/mock.py` | `MockConnector` reading `data/mock/*.json` |
 | `cse/connectors/sandbox.py` | `SandboxConnector` stub for organizer API |
 | `cse/connectors/mcp_client.py` | `MCPConnector` over stdio MCP servers |
-| `cse/jev.py` | `JevClient`, `FakeJev` |
+| `cse/jev.py` | `Decider` protocol, `JevClient`, `FakeJev` |
+| `cse/heuristic.py` | `HeuristicDecider` (rule-based Decider for the Jev comparison) |
 | `cse/llm.py` | `LLMClient`, `FakeLLM`, `parse_citations` |
 | `cse/ranking.py` | `check_ambiguity`, `rank_sources` |
 | `cse/scoring.py` | `freshness`, `mark_superseded`, `authority`, `score_evidence` |
 | `cse/calibrate.py` | `Combiner`, `brier`, `ece`, `reliability_plot` |
 | `cse/conflicts.py` | `find_conflicts`, `resolve` |
 | `cse/pipeline.py` | `Engine.run` |
-| `cse/baseline.py` | `Baseline.run` |
+| `cse/baseline.py` | `NaiveBaseline` (B0), `make_b1` (B1) |
 | `cse/eval.py` | metrics, `main` CLI |
 | `cse/mcp_server.py` | FastMCP server exposing the engine |
 | `scripts/serve_sandbox_mcp.py` | wrap one source as an MCP server |
@@ -88,20 +91,21 @@
 - Produces:
   - `class Connector(Protocol): def sources(self) -> list[Source]; def search(self, source: str, query: str, k: int) -> list[Record]`
   - `class BudgetExceeded(Exception)`
-  - `BudgetedConnector(inner: Connector, limit: int, trace: Trace | None)` with `.used: int`, `.remaining: int`, `.search(...)` (raises `BudgetExceeded` when `used == limit`, logs a `retrieve` event `{source, query, k, returned: [ids], call: n}`), `.sources()` passed through uncounted
+  - `BudgetedConnector(inner: Connector, limit: int, unit: str = "calls", token_limit: int | None = None, trace: Trace | None = None)` with `.calls: int`, `.tokens: int`, `.exhausted -> bool`, `.search(...)`. `search` raises `BudgetExceeded` when the budget is already exhausted before the call; with `unit="tokens"`, the returned records are truncated so `tokens` never exceeds the limit. It logs a `retrieve` event `{source, query, k, returned: [ids], calls, tokens}`. `.sources()` is passed through uncounted.
   - `MockConnector(data_dir: Path = Path("data/mock"))`
   - `questions.json` item: `{"id", "question", "answer", "gold_evidence": [ids], "expected_action": "answered"|"clarify"|"withheld", "query_type"}`
 
 Mock dataset contents (pinned):
 - 3 sources: `docs`, `conversations`, `tickets`, with distinct descriptions and `authority_prior` 0.9, 0.5, 0.8
 - About 30 records, including at least: 2 **outdated** records superseded by newer ones on the same `topic`; 2 **contradicting** pairs; 6 **irrelevant** distractors; author roles from {`lead_engineer`, `pm`, `engineer`, `support`, `intern`}
-- 8 questions: 5 answerable (each with gold evidence in exactly 1–2 sources), 1 needing conflict resolution, 1 unanswerable (`expected_action: withheld`), 1 ambiguous (`expected_action: clarify`, e.g. "Is it fixed?")
+- 9 questions: 5 answerable (each with gold evidence in exactly 1–2 sources), 1 needing conflict resolution, 1 unanswerable (`expected_action: withheld`), 1 ambiguous before retrieval (`expected_action: clarify`, e.g. "Is it fixed?"), and 1 underspecified only after retrieval (`expected_action: clarify`; two records describe different things with the same name, e.g. two services called "Atlas")
 
 - [ ] **Step 1: Write tests**
   - `test_mock_has_three_sources`: `{s.name for s in MockConnector().sources()} == {"docs","conversations","tickets"}`
-  - `test_budget_counts_and_blocks`: limit 2 allows two searches; the third raises `BudgetExceeded`; `.used == 2`
+  - `test_budget_counts_and_blocks`: limit 2 allows two searches; the third raises `BudgetExceeded`; `.calls == 2`
+  - `test_token_budget_truncates`: `unit="tokens"`, `token_limit=50` means total tokens of the returned records stay ≤ 50
   - `test_budget_zero_blocks_first_call`: limit 0 raises on the first `search`
-  - `test_sources_not_counted`: calling `.sources()` leaves `.used == 0`
+  - `test_sources_not_counted`: calling `.sources()` leaves `.calls == 0`
   - `test_retrieve_events_logged`: after one search, `trace.of_type("retrieve")[0]["source"] == "tickets"`
   - `test_questions_reference_existing_records`: every `gold_evidence` id exists in `records.json`
 - [ ] **Step 2:** Run the tests; expect FAIL (imports missing).
@@ -117,9 +121,11 @@ Mock dataset contents (pinned):
 
 **Interfaces:**
 - Produces:
+  - `class Decider(Protocol): cost_usd: float; def decide(self, state, questions, trace=None, purpose="") -> dict[str, dict]`
+  - Question dicts may carry a `"meta"` key (structured inputs such as `query`, `text`, `source_desc`) used only by `HeuristicDecider`; `JevClient` strips `meta` before sending
   - `JevClient(settings: Settings, http: httpx.Client | None = None)`
   - `.decide(state: str | dict | list, questions: dict[str, dict], trace: Trace | None = None, purpose: str = "") -> dict[str, dict]`: returns `answers` keyed by question name. It logs a `jev` event `{purpose, questions: names, answers, cost}` and accumulates `.cost_usd`.
-  - Helpers that build question dicts: `noul(instructions) -> dict`, `choice(instructions, criteria: dict[str,str]) -> dict`, `score(instructions, levels: list[str]) -> dict`
+  - Helpers that build question dicts: `noul(instructions, meta=None) -> dict`, `choice(instructions, criteria: dict[str,str], meta=None) -> dict`, `score(instructions, levels: list[str], meta=None) -> dict`
   - `FakeJev(rules: Callable[[str, dict], dict])`: same `.decide` signature; `rules(name, question) -> answer dict`; `.calls: list` for assertions
 - Retry: up to 2 retries on timeout, 429, 5xx, or invalid JSON (backoff 0.5 s, 1 s). On final failure, return a fallback answer per question: noul `{"type":"noul","noul":0.5}`; choice uniform probabilities with the first key as `choice`; score the midpoint level. Log a `fallback` event.
 
@@ -128,6 +134,7 @@ Mock dataset contents (pinned):
   - `test_decide_returns_answers_and_tracks_cost`: mocked response `{"answers":{"q":{"type":"noul","noul":0.81}},"usage":{"cost":0.00001}}` gives `answers["q"]["noul"] == 0.81` and `client.cost_usd == 0.00001`
   - `test_decide_falls_back_after_retries`: the transport always returns 500, so the result is `{"q":{"type":"noul","noul":0.5}}`, there are 3 requests, and the trace has 1 `fallback` event
   - `test_helpers_build_correct_shapes`: `score("x", ["a","b"])["criteria"] == ["a","b"]`; `choice(...)["criteria"]` is a dict
+  - `test_meta_not_sent`: a question with `meta` is posted without a `meta` key
   - `test_live_noul` (`@pytest.mark.live`): a real call returns a float between 0 and 1
 - [ ] **Step 2:** Run the tests; expect FAIL.
 - [ ] **Step 3:** Implement.
@@ -166,6 +173,7 @@ Mock dataset contents (pinned):
 - Consumes: `JevClient.decide`, `noul`, `Source.describe`, `Trace`
 - Produces:
   - `check_ambiguity(jev, query: str, trace) -> float`: one `noul`, logs an `ambiguity` event `{p_ambiguous}`
+  - Every question built here passes `meta={"query": ..., "source_desc": ...}` (or `{"query": ...}` for ambiguity) for the heuristic decider
   - `rank_sources(jev, query: str, sources: list[Source], trace) -> list[tuple[Source, float]]`: **one** Jev call. `state` = query plus every `source.describe()`, with one `noul` per source named `src_<name>`. Sorted descending. Logs a `rank` event `[{source, p_useful}]`.
 
 - [ ] **Step 1: Write tests** (FakeJev)
@@ -187,7 +195,7 @@ Mock dataset contents (pinned):
   - `freshness(d: date | None, today: date, half_life_days: float) -> float`: `0.5 ** (age_days / half_life)`, or 0.5 if `d` is None
   - `mark_superseded(evidence: list[Evidence], penalty: float) -> None`: for records sharing a non-null `topic`, every older one gets `superseded_by = newest.id` and `freshness *= penalty`
   - `ROLE_WEIGHT = {"lead_engineer":1.0,"pm":0.9,"engineer":0.8,"support":0.6,"intern":0.4}`; `authority(record, source) -> float = source.authority_prior * ROLE_WEIGHT.get(role, 0.75)`
-  - `score_evidence(jev, query, records: list[Record], sources: dict[str, Source], settings, today: date, trace) -> list[Evidence]`: **one** Jev call holding two `score` questions per record (`rel_<i>` with levels `["off-topic","mentions topic","related","highly relevant"]`, `dir_<i>` with levels `["no answer","mentions topic","partial answer","direct answer"]`). Then compute authority and freshness, then supersession. Logs a `score` event per record.
+  - `score_evidence(jev, query, records: list[Record], sources: dict[str, Source], settings, today: date, trace) -> list[Evidence]`: **one** Jev call holding two `score` questions per record (each with `meta={"query":..., "text": record.text}`) (`rel_<i>` with levels `["off-topic","mentions topic","related","highly relevant"]`, `dir_<i>` with levels `["no answer","mentions topic","partial answer","direct answer"]`). Then compute authority and freshness, then supersession. Logs a `score` event per record.
 
 - [ ] **Step 1: Write tests**
   - `test_freshness_half_life`: an age equal to the half-life gives 0.5 (±1e-9); age 0 gives 1.0
@@ -245,12 +253,12 @@ Mock dataset contents (pinned):
 
 **Interfaces:**
 - Consumes: everything from Tasks 2–8
-- Produces: `Engine(connector: Connector, jev, llm, combiner: Combiner, settings: Settings, today: date | None = None)` with `.run(question: str, budget: int | None = None) -> tuple[Result, Trace]`
+- Produces: `Engine(connector: Connector, jev: Decider, llm, combiner: Combiner, settings: Settings, today: date | None = None, rank: bool = True, name: str = "engine")` with `.run(question: str, budget: int | None = None) -> tuple[Result, Trace]`. With `rank=False`, step 2 is replaced by fixed alphabetical round-robin and **no** `rank` decision is made (this is B1). Everything else is unchanged.
 
 Control flow (from README §3 and §5):
 1. If `check_ambiguity` ≥ `ambiguity_threshold`, return a `clarify` result whose answer is a clarifying question (the LLM is asked for one), with 0 calls used.
 2. `rank_sources`; drop sources below `source_floor`. If none remain, keep the top 1.
-3. Loop over the ranked sources while the budget remains: search `top_k`, `score_evidence` on the new records, recompute `mark_superseded` over all evidence, set `p_support = combiner.predict`, then run `find_conflicts` on the accepted evidence (`p_support ≥ accept_threshold`). Next, the sufficiency `noul` on the query plus accepted evidence (with any conflicts named in the state). Log a `round` event `{source, new_ids, p_sufficient, decision}`. Stop when `p_sufficient ≥ sufficiency_threshold` **and** there are no unresolved conflicts.
+3. Loop over the ranked sources while the budget remains: search `top_k`, `score_evidence` on the new records, recompute `mark_superseded` over all evidence, set `p_support = combiner.predict`, then run `find_conflicts` on the accepted evidence (`p_support ≥ accept_threshold`). Next, the sufficiency `noul` on the query plus accepted evidence (with any conflicts named in the state), asked in the **same** Jev call as the underspecification `noul` ("Does the evidence show the query could refer to different things?"). If P(underspecified) ≥ `ambiguity_threshold`, return `clarify`, naming the readings found. Log a `round` event `{source, new_ids, p_sufficient, decision}`. Stop when `p_sufficient ≥ sufficiency_threshold` **and** there are no unresolved conflicts.
 4. Outcome:
    - Sufficient, with no conflicts or with resolved conflicts: the action is `answered`. Losing records are dropped and the LLM gets a note naming the outdated or contradicted record.
    - An unresolved conflict when the budget runs out: the action is `answered_with_conflict`, and the note tells the LLM to present both sides.
@@ -266,25 +274,55 @@ Control flow (from README §3 and §5):
   - `test_withholds_when_no_evidence`: a connector returning `[]` gives `action == "withheld"` and the LLM is never called
   - `test_budget_one_single_call`: budget 1 gives `calls_used == 1`
   - `test_clarify_on_ambiguous`: ambiguity 0.9 gives `action == "clarify"` and `calls_used == 0`
+  - `test_clarify_after_retrieval_when_underspecified`: ambiguity 0.1 and underspecified 0.9 give `action == "clarify"` and `calls_used ≥ 1`
+  - `test_rank_false_round_robin_no_rank_event`: `rank=False` with budget 3 searches `conversations`, `docs`, `tickets` in that order, and the trace has no `rank` event
+  - `test_rank_happens_before_retrieve`: in the trace, the `rank` event's `seq` is less than the first `retrieve` event's `seq` (C1)
   - `test_conflict_resolved_drops_loser`: the stale record is not in the citations, and the trace has a `conflict` event
   - `test_trace_has_all_stages`: event types include `ambiguity`, `rank`, `retrieve`, `score`, `round`, `answer`
 - [ ] **Step 2–4:** fail, implement, pass.
 - [ ] **Step 5:** Commit `feat: engine pipeline with budgeted loop and decision outcomes`.
 
-### Task 10: Baseline (R7)
+### Task 10: Baseline ladder B0 and B1 (R7, C1)
 
 **Files:**
 - Create: `cse/baseline.py`
 - Test: `tests/test_baseline.py`
 
 **Interfaces:**
-- Produces: `Baseline(connector, llm, settings).run(question, budget=None) -> tuple[Result, Trace]`. It spreads the budget round-robin over `sources()` in fixed (alphabetical) order, searches `top_k` each time, never stops early, and does no ranking or scoring. Every record goes to the LLM, and the action is always `answered` unless no records came back (then `withheld`). The trace `system` is `"baseline"`.
+- Produces:
+  - `NaiveBaseline(connector, llm, settings).run(question, budget=None) -> tuple[Result, Trace]` (**B0**). It spreads the budget round-robin over `sources()` in fixed (alphabetical) order, searches `top_k` each time, never stops early, and does no scoring or checks. Every record goes to the LLM, and the action is always `answered` unless no records came back (then `withheld`). The trace `system` is `"B0"`.
+  - `make_b1(connector, jev, llm, combiner, settings) -> Engine`: returns `Engine(..., rank=False, name="B1")`. This is the **required baseline**: identical to the engine except that query-aware source prioritization is removed.
 
 - [ ] **Step 1: Write tests**
-  - `test_baseline_uses_full_budget_round_robin`: budget 6 over 3 sources gives 2 calls per source, `calls_used == 6`
-  - `test_baseline_never_clarifies`: an ambiguous question still gives `action != "clarify"`
+  - `test_b0_uses_full_budget_round_robin`: budget 6 over 3 sources gives 2 calls per source, `calls_used == 6`
+  - `test_b0_never_clarifies`: an ambiguous question still gives `action != "clarify"`
+  - `test_b1_differs_only_in_ranking`: B1 and the engine on the same question with the same FakeJev both run the `score` and `round` stages; only the engine has a `rank` event
 - [ ] **Step 2–4:** fail, implement, pass.
-- [ ] **Step 5:** Commit `feat: uniform retrieval baseline`.
+- [ ] **Step 5:** Commit `feat: baseline ladder (B0 naive, B1 required baseline)`.
+
+### Task 10b: Heuristic decider (S8, Jev justification)
+
+**Files:**
+- Create: `cse/heuristic.py`
+- Test: `tests/test_heuristic.py`
+
+**Interfaces:**
+- Consumes: the `Decider` protocol and question `meta` (Task 3)
+- Produces: `HeuristicDecider()` implementing `Decider` with `cost_usd = 0.0`. It answers by question name prefix:
+  - `src_*` (noul): token overlap between `meta.query` and `meta.source_desc`, scaled to [0, 1]
+  - `ambiguous`/`underspecified` (noul): 0.8 if the query has ≤ 3 content tokens and contains a pronoun (`it`, `this`, `that`, `they`), else 0.1
+  - `rel_*` (score): overlap of query tokens with `meta.text`, bucketed to levels 0–3
+  - `dir_*` (score): `rel` level, +1 if the text contains a number, date, or a cue word (`because`, `caused`, `fixed`, `is`, `set to`), capped at 3
+  - `pair_*` (choice): `contradict` if the two texts share a topic token and both contain different numbers, else `unrelated`
+  - `sufficient` (noul): fraction of query content tokens covered by the accepted evidence
+
+- [ ] **Step 1: Write tests**
+  - `test_source_overlap_ranks_matching_source_higher`
+  - `test_dir_number_bonus`: a text with a number scores one level higher than the same text without it
+  - `test_pair_contradict_different_numbers`: `"timeout is 30s"` vs `"timeout is 10s"` gives `contradict`
+  - `test_engine_runs_with_heuristic`: `Engine(..., jev=HeuristicDecider())` answers an answerable mock question
+- [ ] **Step 2–4:** fail, implement, pass.
+- [ ] **Step 5:** Commit `feat: heuristic decider for Jev comparison`.
 
 ### Task 11: Evaluation and CLI (E1–E5, O1)
 
@@ -298,14 +336,21 @@ Control flow (from README §3 and §5):
   - `action_correct(result, expected_action) -> bool` (`answered_with_conflict` counts as `answered`)
   - `answer_correct(result, expected_answer, judge) -> bool`: `judge` is a Jev `noul` ("Does the response state the same facts as the reference?") with threshold 0.5; `FakeJev` is used in tests
   - `evaluate(system, questions, budget) -> dict`: per-question rows plus aggregates `accuracy`, `evidence_precision`, `evidence_recall`, `abstain_precision`, `abstain_recall`, `avg_calls`, `accuracy_per_call`, `avg_cost`
-  - `calibration_report(engine_rows) -> dict`: Brier and ECE for (a) evidence `p_support` against gold membership and (b) sufficiency `p_sufficient` against whether the final answer was correct; writes reliability plots
-  - `main(argv)`: `python -m cse.eval --system engine|baseline|both --budget N [--data data/mock] [--fit]`. `--fit` fits the combiner on the questions with 5-fold cross-validation and saves it to `reports/combiner.json`. Writes `reports/results.md` (comparison table) and `reports/calibration.md`.
+  - `calibration_report(engine_rows) -> dict`: Brier score, ECE, and a reliability plot for **every** reported probability, read from the traces:
+    - `p_useful` per source, labelled 1 if the source holds any gold evidence
+    - `p_ambiguous`, labelled 1 if `expected_action == "clarify"` and the question is ambiguous before retrieval
+    - `p_support` per evidence item, labelled 1 if the record is in the gold evidence
+    - `p_sufficient` on the final round, labelled 1 if the answer is judged correct
+    - `p_underspecified`, labelled 1 if `expected_action == "clarify"` after retrieval
+    - Writes contradiction strength under a "Scores (no label)" heading, never as a probability
+  - `main(argv)`: `python -m cse.eval --system engine|engine-heuristic|b1|b0|all --budget N --budget-unit calls|tokens|both [--data data/mock] [--fit]`. `all` runs B0, B1, engine-heuristic, and engine under the same budget. `--fit` fits the combiner on the questions with 5-fold cross-validation and saves it to `reports/combiner.json`. Writes `reports/results.md` (comparison table) and `reports/calibration.md`.
   - `python -m cse "question" --budget N` prints the `Result` JSON
 
 - [ ] **Step 1: Write tests**
   - `test_evidence_pr`: cited `["A","B"]` against gold `["A"]` gives `(0.5, 1.0)`
   - `test_action_correct_conflict_counts_as_answered`
-  - `test_evaluate_both_writes_report` (FakeJev/FakeLLM, mock data, `tmp_path` report dir): `results.md` contains `| engine |` and `| baseline |`
+  - `test_evaluate_all_writes_report` (FakeJev/FakeLLM, mock data, `tmp_path` report dir): `results.md` has rows for `B0`, `B1`, `engine-heuristic`, and `engine`
+  - `test_calibration_report_covers_every_probability`: `calibration.md` has sections for `p_useful`, `p_ambiguous`, `p_support`, `p_sufficient`, `p_underspecified`, and lists contradiction under "Scores (no label)"
 - [ ] **Step 2–4:** fail, implement, pass.
 - [ ] **Step 5:** Commit `feat: evaluation harness, calibration report, CLI`.
 
@@ -340,7 +385,7 @@ Control flow (from README §3 and §5):
 
 - [ ] **Step 1:** Write `test_live_engine_on_mock` (`@pytest.mark.live`): a real Jev and LLM run one answerable mock question, giving `action == "answered"` and `cost_usd < 0.01`.
 - [ ] **Step 2:** Run `.venv/bin/pytest -v -m "not live"`; expect all PASS.
-- [ ] **Step 3:** With a key, run `.venv/bin/pytest -m live -v` and `.venv/bin/python -m cse.eval --system both --budget 6 --fit`. Expected: `reports/results.md` exists and the engine's accuracy per call is above the baseline's.
+- [ ] **Step 3:** With a key, run `.venv/bin/pytest -m live -v` and `.venv/bin/python -m cse.eval --system all --budget 6 --fit`. Expected: `reports/results.md` exists with rows for all four systems; the engine beats B1 on evidence precision or accuracy per call.
 - [ ] **Step 4:** Update the README layout and commands to match the code.
 - [ ] **Step 5:** Commit `feat: sandbox connector stub, live smoke test, README sync`.
 
