@@ -624,12 +624,16 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
       } catch {
         stream = null;
       }
-      // No microphone or no speech recognition: do nothing rather than fake input.
-      if (!stream || !SpeechRecognition) {
+      // Speech recognition check
+      if (!SpeechRecognition) {
         stream?.getTracks().forEach((track) => track.stop());
         setIsSmoothResize(false);
         setExpanded(true);
         return;
+      }
+
+      if (typeof navigator.vibrate === "function") {
+        navigator.vibrate([20]);
       }
 
       setIsSmoothResize(false);
@@ -637,34 +641,40 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
       setIsRecording(true);
       streamRef.current = stream;
 
-      // Setup Web Audio API for visualizer
-      const AudioCtx =
-        window.AudioContext || (window as any).webkitAudioContext;
-      const audioCtx = new AudioCtx();
-      audioContextRef.current = audioCtx;
+      // Setup Web Audio API for visualizer if media stream is available
+      if (stream) {
+        try {
+          const AudioCtx =
+            window.AudioContext || (window as any).webkitAudioContext;
+          const audioCtx = new AudioCtx();
+          audioContextRef.current = audioCtx;
 
-      const analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 64;
-      const source = audioCtx.createMediaStreamSource(stream);
-      source.connect(analyser);
+          const analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 64;
+          const source = audioCtx.createMediaStreamSource(stream);
+          source.connect(analyser);
 
-      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+          const dataArray = new Uint8Array(analyser.frequencyBinCount);
 
-      const updateVisualizer = () => {
-        analyser.getByteFrequencyData(dataArray);
-        const bands = new Array(5).fill(0);
-        const step = Math.floor(dataArray.length / 5);
-        for (let i = 0; i < 5; i++) {
-          let sum = 0;
-          for (let j = 0; j < step; j++) {
-            sum += dataArray[i * step + j];
-          }
-          bands[i] = sum / step / 255; // normalize to 0-1
+          const updateVisualizer = () => {
+            analyser.getByteFrequencyData(dataArray);
+            const bands = new Array(5).fill(0);
+            const step = Math.floor(dataArray.length / 5);
+            for (let i = 0; i < 5; i++) {
+              let sum = 0;
+              for (let j = 0; j < step; j++) {
+                sum += dataArray[i * step + j];
+              }
+              bands[i] = sum / step / 255; // normalize to 0-1
+            }
+            setAudioData(bands);
+            rafRef.current = requestAnimationFrame(updateVisualizer);
+          };
+          updateVisualizer();
+        } catch {
+          // Visualizer fallback
         }
-        setAudioData(bands);
-        rafRef.current = requestAnimationFrame(updateVisualizer);
-      };
-      updateVisualizer();
+      }
 
       const recognition = new SpeechRecognition();
       recognition.continuous = true;
