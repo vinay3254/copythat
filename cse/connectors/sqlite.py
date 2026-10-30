@@ -14,6 +14,26 @@ TABLES = {'people': ('people', 'pid'), 'projects': ('projects', 'prid'), 'ticket
 ROLES = {'Lead Engineer': 'lead_engineer', 'Senior Engineer': 'engineer', 'Engineer': 'engineer', 'Junior Engineer': 'intern', 'Product Manager': 'pm', 'Engineering Manager': 'lead_engineer'}
 
 
+
+_GENERIC = set("what which who whom whose when where why how is are was were be the a an of in on for to and or this that these those "
+               "with from by at as it its value values default latest current every each list documented version versions slice "
+               "oldest newest new old does did do give tell me please about".split())
+
+
+def rerank(records, query):
+    """BM25 alone lets common words outweigh the one distinctive name in a question ("acks", "lz4",
+    "KIP-157"). Re-rank so records whose id or title contains the question's distinctive words come
+    first, more matched words first, keeping BM25 order within ties."""
+    words = {w for w in re.findall(r"[a-z0-9]+(?:[._-][a-z0-9]+)*", query.lower()) if w not in _GENERIC and len(w) > 1}
+    if not words:
+        return records
+
+    def name_hits(r):
+        head = (r.id + " " + r.text[:120]).lower()
+        return sum(1 for w in words if w in head)
+
+    return [r for _, r in sorted(enumerate(records), key=lambda p: (-name_hits(p[1]), p[0]))]
+
 class Records(Mapping[str, Record]):
     def __init__(self, connector):
         self.connector = connector
@@ -125,5 +145,6 @@ class SQLiteConnector:
         match = ' OR '.join('"' + w + '"' for w in words)
         table, _ = self.tables[source]
         with self.connect() as db:
-            rows = db.execute(f'SELECT t.* FROM {table}_fts f JOIN {table} t ON t.rowid=f.rowid WHERE {table}_fts MATCH ? ORDER BY bm25({table}_fts), t.rowid LIMIT ?', (match, k)).fetchall()
-            return [self.render(db, source, row) for row in rows]
+            rows = db.execute(f'SELECT t.* FROM {table}_fts f JOIN {table} t ON t.rowid=f.rowid WHERE {table}_fts MATCH ? ORDER BY bm25({table}_fts), t.rowid LIMIT ?', (match, max(k * 10, 40))).fetchall()
+            records = [self.render(db, source, row) for row in rows]
+        return rerank(records, query)[:k]
