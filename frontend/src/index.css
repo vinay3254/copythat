@@ -3,24 +3,82 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Splash: the CT monogram sweeps in on its speed lines, the T drops, the camera pulls back and the name lands. */
 .splash-screen {
+  --s: clamp(44px, 8vw, 104px);
+  --olive: #5A5F37;
+  --cream: #F7EFE1;
   position: fixed;
   inset: 0;
   z-index: 100;
   overflow: hidden;
-  background: var(--background);
-  color: var(--foreground);
+  display: grid;
+  place-items: center;
+  background: var(--olive);
+  color: var(--cream);
+  animation: splash-out 400ms ease-in 3.2s forwards;
 }
-.splash-reveal { width: 100%; height: 100svh; }
-.splash-caption {
-  position: absolute;
-  inset-inline: 24px;
-  top: calc(50% + min(23vw, 165px));
-  text-align: center;
-  pointer-events: none;
+.splash-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--s) * 0.5);
+  padding: 0 24px;
 }
-.splash-title { font-size: clamp(22px, 4vw, 28px); font-weight: 600; letter-spacing: -0.04em; }
-.splash-subtitle { margin-top: 8px; font-size: 14px; color: var(--muted-foreground); }
+.splash-reveal {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--s) * 0.3);
+  font-size: var(--s);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  transform-origin: 12% 50%;
+  animation: splash-pull 900ms cubic-bezier(0.65, 0, 0.25, 1) 0.95s both;
+}
+.splash-logo {
+  height: 1.35em;
+  width: auto;
+  flex-shrink: 0;
+  overflow: visible;
+}
+.splash-logo .logo-c {
+  transform-box: fill-box;
+  transform-origin: 100% 0%;
+  animation: logo-sweep 760ms cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s both;
+}
+.splash-logo .logo-t {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: logo-drop 620ms cubic-bezier(0.3, 1.45, 0.5, 1) 0.6s both;
+}
+.splash-reveal > span { display: inline-flex; }
+.splash-letter {
+  display: inline-block;
+  animation: splash-letter 500ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.splash-subtitle {
+  font-size: clamp(13px, 1.5vw, 16px);
+  color: color-mix(in srgb, var(--cream) 78%, transparent);
+  letter-spacing: 0.01em;
+  animation: splash-fade 500ms ease-out 1.9s both;
+}
+@keyframes logo-sweep {
+  from { opacity: 0; transform: translateX(40%) scaleX(0.15); }
+  60% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+@keyframes logo-drop {
+  from { opacity: 0; transform: translateY(-55%) scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes splash-pull { from { transform: scale(2.2) translateX(30%); } to { transform: none; } }
+@keyframes splash-letter {
+  from { opacity: 0; transform: translateY(0.35em) scale(0.4); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes splash-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes splash-out { to { opacity: 0; } }
 .splash-skip {
   position: absolute;
   right: max(24px, env(safe-area-inset-right));
@@ -30,18 +88,15 @@
   gap: 8px;
   min-height: 44px;
   padding: 10px 16px;
-  border: 1px solid var(--border);
+  border: 1px solid color-mix(in srgb, var(--cream) 35%, transparent);
   border-radius: 999px;
-  background: var(--card);
+  background: transparent;
+  color: var(--cream);
   font-size: 13px;
   cursor: pointer;
 }
-.splash-skip:hover { background: var(--accent); }
-.splash-skip:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
-@media (max-height: 500px) {
-  .splash-caption { top: auto; bottom: 20px; inset-inline: 20px 140px; text-align: left; }
-  .splash-title { font-size: 20px; }
-}
+.splash-skip:hover { background: color-mix(in srgb, var(--cream) 12%, transparent); }
+.splash-skip:focus-visible { outline: 2px solid var(--cream); outline-offset: 4px; }
 
 /* Brand palette: all component colours derive from these theme tokens. */
 :root {
