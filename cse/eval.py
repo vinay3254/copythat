@@ -15,7 +15,7 @@ from cse.baseline import NaiveBaseline, make_b1
 from cse.calibrate import Combiner, brier, ece, reliability_plot
 from cse.config import Settings
 from cse.connectors.mock import MockConnector
-from cse.jev import Decider, JevClient, noul
+from cse.jev import Decider, default_decider, noul
 from cse.pipeline import Engine
 from cse.trace import Trace
 from cse.types import Result
@@ -102,6 +102,7 @@ def evaluate(run: Runner, questions: list[dict], budget: int, judge: Decider) ->
         "avg_calls": avg_calls,
         "accuracy_per_call": accuracy / avg_calls if avg_calls else 0.0,
         "avg_cost": sum(r["result"].cost_usd for r in rows) / n,
+        "fallbacks": sum(len(r["trace"].of_type("decider_switch")) for r in rows),
     }
 
 
@@ -198,15 +199,18 @@ def write_results(summaries: dict[str, dict], budget: int, out_dir: Path) -> Pat
     lines = [
         "# Results", "",
         f"All systems run under the same budget: {budget} retrieval calls.", "",
-        "| System | Accuracy | Evidence P | Evidence R | Abstain P | Abstain R | Avg calls | Acc / call | Avg cost $ |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| System | Accuracy | Evidence P | Evidence R | Abstain P | Abstain R | Avg calls | Acc / call | Avg cost $ | Fallback decisions |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for name, m in summaries.items():
         lines.append(
             f"| {name} | {m['accuracy']:.2f} | {m['evidence_precision']:.2f} | {m['evidence_recall']:.2f} | "
             f"{m['abstain_precision']:.2f} | {m['abstain_recall']:.2f} | {m['avg_calls']:.2f} | "
-            f"{m['accuracy_per_call']:.3f} | {m['avg_cost']:.6f} |"
+            f"{m['accuracy_per_call']:.3f} | {m['avg_cost']:.6f} | {m['fallbacks']} |"
         )
+    if any(m["fallbacks"] for m in summaries.values()):
+        lines += ["", "> **Warning:** some Jev decisions failed and were answered by the rule-based "
+                  "fallback (see the last column). Those systems' numbers are not pure Jev results."]
     lines += ["", "- **engine vs B1**: effect of query-aware source prioritization (the only difference).",
               "- **B1 vs B0**: effect of evidence assessment after retrieval.",
               "- **engine vs engine-heuristic**: effect of Jev versus rule-based decisions.", "",
@@ -260,7 +264,7 @@ def main(argv: list[str] | None = None) -> None:
     out = args.out or s.report_dir
     connector = MockConnector(args.data)
     questions = json.loads((args.data / "questions.json").read_text())
-    jev, llm = JevClient(s), LLMClient(s)
+    jev, llm = default_decider(s), LLMClient(s)
     names = ["B1" if n.lower() == "b1" else "B0" if n.lower() == "b0" else n for n in args.system]
 
     combiner_path = out / "combiner.json"
@@ -279,7 +283,8 @@ def main(argv: list[str] | None = None) -> None:
     summaries = run_all(systems, questions, budget, jev, out, connector, cv)
     for name, m in summaries.items():
         print(f"{name:18s} acc={m['accuracy']:.2f} evP={m['evidence_precision']:.2f} "
-              f"evR={m['evidence_recall']:.2f} calls={m['avg_calls']:.2f} cost=${m['avg_cost']:.6f}")
+              f"evR={m['evidence_recall']:.2f} calls={m['avg_calls']:.2f} cost=${m['avg_cost']:.6f} "
+              f"fallbacks={m['fallbacks']}")
     print(f"wrote {out / 'results.md'} and {out / 'calibration.md'}")
 
 

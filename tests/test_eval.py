@@ -47,3 +47,8 @@ def test_calibration_report_covers_every_probability(tmp_path):
     for key in ("p_useful", "p_ambiguous", "p_support", "p_sufficient", "p_underspecified"):
         assert key in md
     assert "Scores (no label)" in md
+
+
+def test_results_report_fallback_column(tmp_path):
+    _run(tmp_path)
+    assert "Fallback decisions" in (tmp_path / "results.md").read_text()

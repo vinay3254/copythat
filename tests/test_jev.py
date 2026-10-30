@@ -88,3 +88,38 @@ def test_live_noul():
         pytest.skip("no key")
     out = JevClient(s).decide("Query: why is login slow? Source: bug tickets.", {"q": noul("Will this source help?")})
     assert 0 <= out["q"]["noul"] <= 1
+
+
+def test_jev_disables_on_credit_error():
+    count = {"n": 0}
+
+    def handler(req):
+        count["n"] += 1
+        return httpx.Response(402, json={"error": {"message": "Insufficient credits"}})
+
+    c = _client(handler)
+    c.decide("s", {"q": noul("x")})
+    assert c.disabled and c.last_failed
+    c.decide("s", {"q": noul("x")})
+    assert count["n"] == 1  # no retries on 402, no calls once disabled
+
+
+def test_resilient_switches_to_backup_and_logs():
+    from cse.jev import ResilientDecider
+
+    primary = _client(lambda req: httpx.Response(402, json={}))
+    backup = FakeJev(lambda name, q: {"type": "noul", "noul": 0.77})
+    d = ResilientDecider(primary, backup)
+    t = Trace("q")
+    assert d.decide("s", {"q": noul("x")}, t)["q"]["noul"] == 0.77
+    assert t.of_type("decider_switch")[0]["to"] == "heuristic"
+    assert d.fallbacks == 1
+
+
+def test_resilient_uses_primary_when_healthy():
+    from cse.jev import ResilientDecider
+
+    primary = _client(lambda req: httpx.Response(200, json={"answers": {"q": {"type": "noul", "noul": 0.3}}, "usage": {}}))
+    d = ResilientDecider(primary, FakeJev(lambda n, q: {"type": "noul", "noul": 0.9}))
+    assert d.decide("s", {"q": noul("x")})["q"]["noul"] == 0.3
+    assert d.fallbacks == 0

@@ -63,6 +63,8 @@ class HeuristicDecider:
             probs = {"agree": 0.0, "contradict": 0.0, "unrelated": 0.0}
             probs[rel] = 1.0
             return {"type": "choice", "choice": rel, "probabilities": probs, "confidence": 1.0}
+        if name == "same":  # evaluation judge: response states the reference's key facts
+            return {"type": "noul", "noul": round(_overlap(query, m.get("text", "")), 3)}
         if name == "sufficient":
             return {"type": "noul", "noul": round(_overlap(query, m.get("text", "")), 3)}
         raise KeyError(f"heuristic has no rule for question {name}")

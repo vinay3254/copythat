@@ -45,3 +45,10 @@ def test_engine_runs_with_heuristic():
     eng = Engine(MockConnector(), HeuristicDecider(), FakeLLM(cite_all), Combiner(), Settings(), date(2026, 10, 30))
     res, _ = eng.run("What is the current login session timeout?", budget=6)
     assert res.action == "answered"
+
+
+def test_judge_same_facts_rule():
+    h = HeuristicDecider()
+    same = h.decide("", {"same": noul("", {"query": "120 requests per minute per key", "text": "It is 120 requests per minute per key [T-09]."})})
+    diff = h.decide("", {"same": noul("", {"query": "120 requests per minute per key", "text": "Billing runs nightly."})})
+    assert same["same"]["noul"] >= 0.5 > diff["same"]["noul"]

@@ -83,6 +83,8 @@ class JevClient:
         self.retries = retries
         self.backoff = backoff
         self.cost_usd = 0.0
+        self.last_failed = False
+        self.disabled = False  # set on auth or credit errors; retrying cannot help
 
     def decide(
         self, state: Any, questions: Questions, trace: Trace | None = None, purpose: str = ""
@@ -97,7 +99,8 @@ class JevClient:
         headers = {"Authorization": f"Bearer {self.settings.api_key}"}
         url = f"{self.settings.base_url}/alpha/decisions"
         error = ""
-        for attempt in range(self.retries + 1):
+        self.last_failed = False
+        for attempt in range(self.retries + 1 if not self.disabled else 0):
             try:
                 resp = self.http.post(url, json=body, headers=headers)
                 if resp.status_code == 200:
@@ -108,12 +111,17 @@ class JevClient:
                     _log(trace, purpose, questions, answers, cost)
                     return answers
                 error = f"HTTP {resp.status_code}: {resp.text[:200]}"
+                if resp.status_code in (401, 402, 403):
+                    self.disabled = True
                 if resp.status_code < 500 and resp.status_code != 429:
                     break  # client error: retrying will not help
             except (httpx.HTTPError, ValueError, KeyError) as exc:
                 error = repr(exc)
             if attempt < self.retries:
                 time.sleep(self.backoff * (attempt + 1))
+        self.last_failed = True
+        if self.disabled and not error:
+            error = "Jev disabled after an earlier auth or credit error"
         answers = {name: fallback_answer(q) for name, q in questions.items()}
         if trace is not None:
             trace.add("fallback", purpose=purpose, error=error, questions=list(questions))
@@ -136,3 +144,39 @@ class FakeJev:
         answers = {name: self.rules(name, q) for name, q in questions.items()}
         _log(trace, purpose, questions, answers, 0.0)
         return answers
+
+
+class ResilientDecider:
+    """Jev first; on failure, the backup (rule-based) decider answers instead.
+
+    Once Jev is disabled (auth or credit error), it is skipped for the rest of
+    the session. Every switch is logged so results can report how often it happened.
+    """
+
+    def __init__(self, primary: JevClient, backup: Decider) -> None:
+        self.primary = primary
+        self.backup = backup
+        self.fallbacks = 0
+
+    @property
+    def cost_usd(self) -> float:
+        return self.primary.cost_usd + self.backup.cost_usd
+
+    def decide(
+        self, state: Any, questions: Questions, trace: Trace | None = None, purpose: str = ""
+    ) -> Answers:
+        if not self.primary.disabled:
+            answers = self.primary.decide(state, questions, trace, purpose)
+            if not self.primary.last_failed:
+                return answers
+        self.fallbacks += 1
+        if trace is not None:
+            trace.add("decider_switch", purpose=purpose, to="heuristic", jev_disabled=self.primary.disabled)
+        return self.backup.decide(state, questions, trace, purpose)
+
+
+def default_decider(settings: Settings) -> ResilientDecider:
+    """Jev with automatic fallback to the rule-based decider."""
+    from cse.heuristic import HeuristicDecider
+
+    return ResilientDecider(JevClient(settings), HeuristicDecider())
