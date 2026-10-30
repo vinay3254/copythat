@@ -8,3 +8,5 @@ python-dotenv>=1.0
 pytest>=8.0
 streamlit>=1.40
 pypdf>=4.0
+
+qrcode>=8.0
