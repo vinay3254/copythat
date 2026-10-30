@@ -39,7 +39,9 @@ class Settings:
     source_floor: float = 0.15  # skip sources with P(useful) below this
 
     # decisions
-    ambiguity_threshold: float = 0.7
+    ambiguity_threshold: float = 0.9  # clarify before retrieval only when very sure
+    underspecified_threshold: float = 0.6  # tuned on practice set: Atlas 0.64, others <= 0.21
+    min_sources_before_stop: int = 2  # confirm with the next useful source before stopping
     sufficiency_threshold: float = 0.6
     accept_threshold: float = 0.35  # evidence p_support needed to count as accepted
     conflict_top_n: int = 4

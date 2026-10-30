@@ -60,9 +60,27 @@ def test_answers_with_citations_and_explanation():
     assert "P=0.81" in res.explanation
 
 
-def test_stops_early_when_sufficient():
-    res, _ = engine(make_jev(suff=(0.9,))).run("What is the current login session timeout?", budget=6)
+def test_confirms_with_second_source_before_stopping():
+    res, trace = engine(make_jev(suff=(0.9,))).run("What is the current login session timeout?", budget=6)
+    assert res.calls_used == 2
+    assert [e["source"] for e in trace.of_type("retrieve")] == ["tickets", "conversations"]
+
+
+def test_stops_after_one_when_only_one_useful_source():
+    global SRC
+    old = dict(SRC)
+    SRC.update({"src_conversations": 0.05})
+    try:
+        res, _ = engine(make_jev(suff=(0.9,))).run("What is the current login session timeout?", budget=6)
+    finally:
+        SRC.clear(); SRC.update(old)
     assert res.calls_used == 1
+
+
+def test_mid_ambiguity_searches_before_clarifying():
+    res, _ = engine(make_jev(amb=0.8)).run("What caused slow logins and has it been fixed?", budget=6)
+    assert res.action == "answered"
+    assert res.calls_used >= 1
 
 
 def test_retrieves_further_when_insufficient():
@@ -164,3 +182,17 @@ def test_llm_failure_is_reported_not_disguised():
     assert res.action == "withheld"
     assert "failed" in res.answer.lower()
     assert trace.of_type("llm_error")[0]["error"].startswith("HTTP 402")
+
+
+def test_stops_when_confirming_source_has_nothing_new():
+    class OnlyTickets:
+        def sources(self):
+            return MockConnector().sources()
+
+        def search(self, source, query, k):
+            return MockConnector().search(source, query, k) if source == "tickets" else []
+
+    res, _ = engine(make_jev(suff=(0.9,)), connector=OnlyTickets()).run(
+        "What is the current login session timeout?", budget=6)
+    assert res.action == "answered"
+    assert res.calls_used == 2  # tickets, then one empty confirmation; not the whole budget

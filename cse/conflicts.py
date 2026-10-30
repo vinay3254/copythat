@@ -44,8 +44,9 @@ def find_conflicts(
 
 
 def resolve(conflict: Conflict, by_id: dict[str, Evidence], margin: float) -> str | None:
+    """Both records answer the query; the more credible one (authority x freshness) wins."""
     a, b, _ = conflict
-    pa, pb = by_id[a].p_support, by_id[b].p_support
-    if abs(pa - pb) < margin:
+    ca, cb = by_id[a].credibility, by_id[b].credibility
+    if abs(ca - cb) < margin:
         return None
-    return a if pa > pb else b
+    return a if ca > cb else b

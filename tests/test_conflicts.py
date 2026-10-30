@@ -22,10 +22,19 @@ def test_find_conflicts_skips_single(records):
 
 
 def test_resolve_clear_winner(records):
-    by = {"A": Evidence(record=records[0], p_support=0.9), "B": Evidence(record=records[1], p_support=0.4)}
+    by = {"A": Evidence(record=records[0], authority=0.8, freshness=0.9),
+          "B": Evidence(record=records[1], authority=0.2, freshness=0.5)}
     assert resolve(("A", "B", 0.9), by, 0.15) == "A"
 
 
 def test_resolve_too_close_returns_none(records):
-    by = {"A": Evidence(record=records[0], p_support=0.6), "B": Evidence(record=records[1], p_support=0.55)}
+    by = {"A": Evidence(record=records[0], authority=0.8, freshness=0.8),
+          "B": Evidence(record=records[1], authority=0.8, freshness=0.75)}
     assert resolve(("A", "B", 0.9), by, 0.15) is None
+
+
+def test_resolve_ignores_saturated_support(records):
+    # both fully relevant (p_support ~1): credibility, not support, must decide
+    by = {"A": Evidence(record=records[0], p_support=0.985, authority=0.8, freshness=0.9),
+          "B": Evidence(record=records[1], p_support=0.96, authority=0.2, freshness=0.47)}
+    assert resolve(("A", "B", 0.9), by, 0.15) == "A"

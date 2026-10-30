@@ -6,7 +6,9 @@ Built for *Challenge 1: An Intelligent Context Selection Engine*.
 
 Decision points are handled by [TypeSafe Jev](https://typesafe.ai/blog/introducing-system-one-models-and-jev) (`typesafe/jev-1.13` via OpenRouter), a structured decision model that returns typed, calibrated probabilities instead of free text. A general LLM is used only to write the final cited answer.
 
-> **Status:** design complete, implementation in progress. This README is the source of truth for the workflow.
+> **Status:** skeleton implemented and tested (85 unit tests, live tests against Jev and the answer LLM). Workflow diagram: [`docs/workflow.svg`](docs/workflow.svg).
+
+![Workflow](docs/workflow.png)
 
 ---
 
@@ -346,11 +348,11 @@ flowchart LR
 - **Source metadata for ranking (R2)** comes from MCP discovery: server name, `list_tools` tool descriptions and input schemas, and `list_resources` descriptions. These go into Jev's `state` for the source-ranking call.
 - **Budget (R3):** every `call_tool` / `read_resource` passes through the `BudgetedConnector`, so MCP calls count against the same budget. Discovery calls (`list_tools`) are cached once per session and are not counted as retrieval.
 - **Trace (E5):** each MCP call is logged with server, tool, arguments, and returned record IDs.
-- If the organizers' interface is not MCP, `scripts/serve_sandbox_mcp.py` wraps the sandbox as three small FastMCP servers (docs, conversations, tickets), so the MCP path can still be demonstrated.
+- If the organizers' interface is not MCP, `scripts/serve_sandbox_mcp.py` wraps the sandbox as three small MCP servers (`mcp` 2.x `MCPServer`) (docs, conversations, tickets), so the MCP path can still be demonstrated.
 
 ### 9.2 Output side: the engine as an MCP server
 
-`cse/mcp_server.py` (FastMCP) exposes:
+`cse/mcp_server.py` (`mcp` 2.x `MCPServer`, all tools marked read-only) exposes:
 
 | Tool | Input | Output |
 |---|---|---|
@@ -436,7 +438,7 @@ context-selection-engine/
 │   ├── baseline.py      # B0 naive and B1 required baseline
 │   ├── trace.py         # JSON trace writer
 │   ├── eval.py          # metrics, results table
-│   └── mcp_server.py    # engine exposed as an MCP server (FastMCP)
+│   └── mcp_server.py    # engine exposed as an MCP server
 ├── scripts/
 │   └── serve_sandbox_mcp.py  # wraps sandbox sources as MCP servers
 ├── app.py               # Streamlit view (optional)
@@ -456,7 +458,11 @@ git clone https://github.com/vinay3254/context-selection-engine.git
 cd context-selection-engine
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # add OPENROUTER_API_KEY
+cp .env.example .env
+# OPENROUTER_API_KEY  -> Jev decisions (needs OpenRouter credit)
+# LLM_BASE_URL, LLM_API_KEY, ANSWER_MODEL -> answer writer; any OpenAI-compatible
+#   endpoint (OpenRouter if unset, or a local OmniRoute, e.g. http://127.0.0.1:20128)
+# .env overrides shell variables
 ```
 
 ```bash
@@ -474,6 +480,8 @@ python -m cse.mcp_server
 ```
 
 **Never commit `.env`.** It is listed in `.gitignore`.
+
+**If Jev is unavailable** (no credit, bad key, outage), the engine switches to the rule-based decider automatically, logs a `decider_switch` event, and the results table reports how many decisions fell back.
 
 ---
 

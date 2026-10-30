@@ -60,6 +60,11 @@ class Evidence(BaseModel):
     superseded_by: str | None = None
     p_support: float = 0.0
 
+    @property
+    def credibility(self) -> float:
+        """How far to believe this record when it conflicts with another."""
+        return self.authority * self.freshness
+
     def features(self) -> list[float]:
         return [self.relevance / 3, self.directness / 3, self.authority, self.freshness]
 

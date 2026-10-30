@@ -122,6 +122,7 @@ class Engine:
         losers: dict[str, str] = {}
         unresolved: list[Conflict] = []
         p_suf = 0.0
+        confirming = False  # sufficient already; waiting for the confirmation source
         done = False
         pass_n = 0
         while not done and not conn.exhausted:
@@ -139,6 +140,12 @@ class Engine:
                 new = [r for r in records if r.id not in evidence]
                 rnd["new_ids"] = [r.id for r in new]
                 if not new:
+                    searched_n = len({e["source"] for e in trace.of_type("retrieve")})
+                    if confirming and searched_n >= min(s.min_sources_before_stop, len(order)):
+                        rnd["decision"] = "stop: sufficient, confirmation found nothing newer"
+                        trace.end()
+                        done = True
+                        break
                     rnd["decision"] = "no new evidence"
                     trace.end()
                     continue
@@ -173,16 +180,23 @@ class Engine:
 
                 p_suf, p_under = self._check(question, usable, unresolved, trace)
                 rnd.update(p_sufficient=p_suf, p_underspecified=p_under)
-                if p_under >= s.ambiguity_threshold:
+                if p_under >= s.underspecified_threshold:
                     rnd["decision"] = "clarify: query underspecified"
                     trace.end()
                     readings = sorted({e.record.topic or e.record.text[:40] for e in usable})
                     return finish("clarify", self.llm.clarify(question, readings), [e.record.id for e in usable])
-                if p_suf >= s.sufficiency_threshold and not unresolved:
+                searched_n = len({e["source"] for e in trace.of_type("retrieve")})
+                need = min(s.min_sources_before_stop, len(order))
+                if p_suf >= s.sufficiency_threshold and not unresolved and searched_n >= need:
                     rnd["decision"] = "stop: sufficient"
                     trace.end()
                     done = True
                     break
+                confirming = p_suf >= s.sufficiency_threshold and not unresolved
+                if confirming:
+                    rnd["decision"] = "continue: sufficient, confirming with next source for newer evidence"
+                    trace.end()
+                    continue
                 rnd["decision"] = "continue: " + ("unresolved conflict" if unresolved else "insufficient")
                 trace.end()
             if not found_new:
