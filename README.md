@@ -1,0 +1,380 @@
+# Context Selection Engine
+
+A query-aware context selection engine for AI agents. It decides **where to look** before retrieval, **what to trust** after retrieval, and **when to stop, ask, or abstain** — all within a fixed retrieval budget, with every decision logged for inspection.
+
+Built for *Challenge 1: An Intelligent Context Selection Engine*.
+
+Decision points are handled by [TypeSafe Jev](https://typesafe.ai/blog/introducing-system-one-models-and-jev) (`typesafe/jev-1.13` via OpenRouter), a structured decision model that returns typed, calibrated probabilities instead of free text. A general LLM is used only to write the final cited answer.
+
+> **Status:** design complete, implementation in progress. This README is the source of truth for the workflow.
+
+---
+
+## Table of contents
+
+1. [Requirement coverage](#1-requirement-coverage)
+2. [Architecture](#2-architecture)
+3. [Workflow, step by step](#3-workflow-step-by-step)
+4. [Evidence scoring and calibration](#4-evidence-scoring-and-calibration)
+5. [Handling conflicts, gaps, and ambiguity](#5-handling-conflicts-gaps-and-ambiguity)
+6. [Baseline and evaluation](#6-baseline-and-evaluation)
+7. [Retrieval trace log](#7-retrieval-trace-log)
+8. [Optional extensions](#8-optional-extensions)
+9. [Jev API reference](#9-jev-api-reference)
+10. [Project layout](#10-project-layout)
+11. [Setup and usage](#11-setup-and-usage)
+12. [Build timeline (24 h, solo)](#12-build-timeline-24-h-solo)
+
+---
+
+## 1. Requirement coverage
+
+Every requirement from the challenge brief, mapped to where it is handled.
+
+### Core requirements
+
+| # | Requirement (from brief) | How it is met | Section |
+|---|---|---|---|
+| R1 | Work with at least three distinct context sources | Connector layer wraps the organizer sandbox: **documents**, **conversations**, **tickets** (plus any extra sources provided). Each source is registered with a name, description, record types, and date range. | [3.1](#31-load-sources) |
+| R2 | Rank sources using the user's question and available source descriptions or metadata | Jev `noul` question per source, with the query **and** the source's description/metadata in `state`. Output: P(source useful). All sources ranked in a single call. | [3.3](#33-rank-sources-before-retrieval) |
+| R3 | Retrieve relevant information within a fixed retrieval budget | Every connector call goes through a `BudgetedConnector` that counts calls (and tokens if the budget is token-based) and hard-stops at the organizer budget. Sources are retrieved in rank order. | [3.4](#34-budgeted-retrieval-loop) |
+| R4 | Score evidence using relevance, authority, freshness, and directness | Relevance and directness: Jev ordinal `score`. Authority: source-type and author-role table. Freshness: date decay plus a supersession check. The four features combine into one calibrated probability. | [4](#4-evidence-scoring-and-calibration) |
+| R5 | Handle contradictory or insufficient evidence by retrieving further, requesting clarification, or withholding an unsupported conclusion | Explicit conflict check (Jev `choice`: agree / contradict / unrelated) on the top evidence; a sufficiency check (Jev `noul`); an ambiguity check (Jev `noul`). Each maps to one of the three allowed actions. | [5](#5-handling-conflicts-gaps-and-ambiguity) |
+| R6 | Return an answer with citations and a concise explanation of source selection | LLM writes the answer using only the accepted evidence; each claim cites an evidence ID. A 1–3 line "why these sources" note is generated from the trace (source probabilities and scores). | [3.8](#38-answer) |
+| R7 | Compare performance against a baseline that retrieves without query-aware source prioritization | Baseline splits the same budget evenly across all sources in fixed order, with no ranking, scoring, or early stopping, and uses the same answer generator. | [6.1](#61-baseline) |
+
+### Scope and organizer-provided inputs
+
+| # | Item | How it is handled |
+|---|---|---|
+| S1 | Sandbox of documents, conversations, and tickets | Loaded through `connectors/`; a mock implementation with the same interface lets the pipeline run before the sandbox arrives. |
+| S2 | Common connector interface or mock APIs | `connectors/base.py` defines one interface; an adapter maps it to the organizer API. Swapping data needs no pipeline change. |
+| S3 | Production platform integrations not required | None are built. |
+| S4 | Dataset contains relevant, irrelevant, **outdated**, and **conflicting** information | Irrelevant: filtered by source ranking and relevance score. Outdated: freshness decay plus supersession. Conflicting: explicit conflict check. |
+| S5 | Organizers define retrieval budgets | The budget is read from config or the CLI flag `--budget`, never hard-coded. |
+| S6 | Practice questions with supporting evidence | Used to (a) tune Jev instructions, (b) fit the calibration model, and (c) measure evidence precision and recall against the gold evidence. |
+| S7 | Probabilistic models allowed; probabilities **must be evaluated for calibration** | Both the raw Jev probabilities and the final combined evidence probability are evaluated with Brier score, ECE, and a reliability diagram. Values not calibrated are labelled "score", not "probability". |
+
+### Evaluation criteria
+
+| # | Judged on | What we report |
+|---|---|---|
+| E1 | Evidence selection | Precision and recall of cited evidence against the gold supporting evidence |
+| E2 | Answer correctness | Accuracy (exact or judged match) on the practice and hidden questions |
+| E3 | Appropriate handling of insufficient context | Abstain and clarify precision and recall (did we abstain when we should, and only then?) |
+| E4 | Retrieval efficiency under the same budget | Calls and tokens used per question, and accuracy per call, for us versus the baseline |
+| E5 | Judges inspect retrieval logs and final answers | One JSON trace per question with every decision, probability, and reason ([7](#7-retrieval-trace-log)) |
+
+### Expected outcome
+
+| # | Outcome | Evidence |
+|---|---|---|
+| O1 | Selects useful context more effectively than the baseline | Results table in `reports/results.md` comparing both systems on E1–E4 |
+| O2 | Makes its decisions inspectable | Trace logs, plus the optional evidence-weight view |
+
+### Optional extensions (stretch)
+
+| # | Extension | Plan |
+|---|---|---|
+| X1 | Adaptive source selection | Per (query-type, source) Beta priors updated from outcomes and blended with Jev's P(useful) — [8.1](#81-adaptive-source-selection) |
+| X2 | Feedback-based improvement | Thumbs up/down or gold labels update the priors and refit the calibrator — [8.2](#82-feedback-based-improvement) |
+| X3 | Visualization of changing evidence weights | Streamlit view of source probabilities and evidence scores per retrieval round — [8.3](#83-evidence-weight-visualization) |
+
+---
+
+## 2. Architecture
+
+```mermaid
+flowchart TD
+    Q[User question] --> A{Ambiguity check<br/>Jev noul}
+    A -- ambiguous --> CLAR[Return clarifying question]
+    A -- clear --> R[Source ranking<br/>Jev noul per source<br/>query + source metadata]
+    R --> L[Budgeted retrieval loop<br/>best source first]
+    L --> S[Evidence scoring<br/>relevance, directness: Jev score<br/>authority: table<br/>freshness: decay + supersession]
+    S --> C[Calibrated combiner<br/>logistic regression]
+    C --> K{Conflict check<br/>Jev choice on top-k pairs}
+    K --> SUF{Sufficiency check<br/>Jev noul}
+    SUF -- insufficient, budget left --> L
+    SUF -- insufficient, budget spent --> ABS[Withhold: report what is known and what is missing]
+    SUF -- unresolved conflict --> CONF[Answer with both sides + uncertainty]
+    SUF -- sufficient --> ANS[LLM answer with citations<br/>+ source-selection explanation]
+    L -. every decision .-> T[(Trace log JSON)]
+    S -.-> T
+    K -.-> T
+    SUF -.-> T
+```
+
+**Design rule:** Jev makes every **decision** (route, score, compare, stop). The LLM only **writes** the final answer. This keeps decisions fast, cheap, typed, and calibrated, and keeps the trace readable.
+
+---
+
+## 3. Workflow, step by step
+
+### 3.1 Load sources
+
+Each source is registered with metadata used later for ranking:
+
+```python
+Source(
+    name="tickets",
+    description="Jira-style bug reports, incidents, and feature requests with status and assignee",
+    record_types=["bug", "incident", "feature_request"],
+    date_range=("2025-01-01", "2026-10-30"),
+    authority_prior=0.8,
+)
+```
+
+### 3.2 Ambiguity check
+
+One Jev `noul` call: *"Is this query too ambiguous to answer without clarification?"* If P > threshold (tuned on the practice set), return a clarifying question and stop. This spends no retrieval budget.
+
+### 3.3 Rank sources (before retrieval)
+
+A single Jev call holds one `noul` question per source. `state` contains the query plus every source's description and metadata. The output is P(useful) per source, sorted. Sources below a floor are skipped entirely.
+
+### 3.4 Budgeted retrieval loop
+
+```
+while budget remains:
+    pick the highest-ranked source not yet exhausted
+    retrieve top-k chunks (BM25 inside the source)
+    score new evidence (section 4)
+    run the conflict check on the current top evidence (section 5)
+    run the sufficiency check
+    if sufficient: break
+```
+
+Cheap, high-probability sources go first, and the loop stops **early** once evidence is sufficient. Unused budget is reported as an efficiency gain.
+
+### 3.5 Score evidence
+
+See [section 4](#4-evidence-scoring-and-calibration).
+
+### 3.6 Conflict check
+
+See [section 5](#5-handling-conflicts-gaps-and-ambiguity).
+
+### 3.7 Sufficiency check
+
+Jev `noul`: *"Does the accepted evidence fully and consistently answer the query?"* The state holds the query plus the top evidence with scores.
+
+### 3.8 Answer
+
+The LLM is prompted with **only** the accepted evidence and must cite evidence IDs for each claim. The source-selection explanation is built from the trace, not invented by the LLM:
+
+> Searched **tickets** (P=0.81) and **conversations** (P=0.55); skipped **docs** (P=0.12, docs do not cover live incidents). Answer based on ticket #482 (newest, highest authority).
+
+---
+
+## 4. Evidence scoring and calibration
+
+| Factor | Method | Output |
+|---|---|---|
+| **Relevance** | Jev `score`, ordinal levels `[off-topic, mentions topic, related, highly relevant]` | Expected level 0–3 plus a probability per level |
+| **Directness** | Jev `score`, levels `[no answer, mentions topic, partial answer, direct answer]` | Expected level 0–3 plus a probability per level |
+| **Authority** | Lookup: source-type prior × author-role weight (e.g. official doc > lead engineer ticket > casual chat) | 0–1 |
+| **Freshness** | Exponential decay by age, plus a **supersession** penalty when a newer record on the same topic exists | 0–1 |
+
+**Combiner:** a logistic regression over the four features predicts *P(evidence is gold supporting evidence)*. It is fit on the practice questions' gold evidence, so its output is a **probability** and is evaluated for calibration.
+
+**Calibration report** (`reports/calibration.md`):
+- Brier score and ECE for raw Jev `noul` outputs (source usefulness, sufficiency)
+- Brier score and ECE for the combined evidence probability
+- Reliability diagram for each
+
+Cross-validation on the practice set avoids reporting calibration on the same data the combiner was fit on.
+
+---
+
+## 5. Handling conflicts, gaps, and ambiguity
+
+The brief allows three responses: **retrieve further**, **request clarification**, or **withhold an unsupported conclusion**. Each situation maps to one of them:
+
+| Situation | Detected by | Action |
+|---|---|---|
+| Query is ambiguous | Ambiguity check (3.2) | **Request clarification** |
+| Evidence insufficient, budget left | Sufficiency check | **Retrieve further** from the next-ranked source |
+| Evidence insufficient, budget spent | Sufficiency check | **Withhold**: state what was found and what is missing |
+| Contradiction, one side clearly stronger | Conflict check plus combined score (fresher and more authoritative wins by margin > δ) | Answer with the stronger side; mention the outdated or contradicting record |
+| Contradiction, sides comparable | Conflict check, score gap < δ | **Retrieve further** if budget allows, else **withhold** a single conclusion and present both sides with uncertainty |
+
+**Conflict check:** Jev `choice` with options `agree / contradict / unrelated` on pairs from the top 3–5 evidence items only (at most 10 pairs), which keeps cost bounded.
+
+---
+
+## 6. Baseline and evaluation
+
+### 6.1 Baseline
+
+- Same connector, **same budget**, same answer LLM
+- Budget split evenly across all sources in fixed order
+- No source ranking, no evidence scoring, no early stop, no conflict or sufficiency checks
+- Top-k chunks by BM25 go straight to the LLM
+
+### 6.2 Metrics
+
+| Metric | Measures |
+|---|---|
+| Answer accuracy | Correctness (E2) |
+| Evidence precision and recall vs gold | Evidence selection (E1) |
+| Abstain/clarify precision and recall | Insufficient-context handling (E3) |
+| Calls and tokens per question, accuracy per call | Efficiency (E4) |
+| Brier score and ECE | Calibration (S7) |
+
+`python -m cse.eval --system both` runs the practice questions through both systems and writes `reports/results.md`.
+
+---
+
+## 7. Retrieval trace log
+
+One JSON file per question in `traces/`. Judges can read every decision.
+
+```json
+{
+  "question": "Why is login slow?",
+  "budget": {"limit": 6, "used": 3},
+  "ambiguity": {"p_ambiguous": 0.08, "action": "proceed"},
+  "source_ranking": [
+    {"source": "tickets", "p_useful": 0.81},
+    {"source": "conversations", "p_useful": 0.55},
+    {"source": "docs", "p_useful": 0.12, "skipped": true}
+  ],
+  "rounds": [
+    {
+      "round": 1,
+      "source": "tickets",
+      "retrieved": ["T-482", "T-391"],
+      "scores": {
+        "T-482": {"relevance": 2.9, "directness": 3.0, "authority": 0.85, "freshness": 0.97, "p_support": 0.91},
+        "T-391": {"relevance": 1.2, "directness": 0.4, "authority": 0.85, "freshness": 0.30, "p_support": 0.14}
+      },
+      "conflicts": [],
+      "p_sufficient": 0.88,
+      "decision": "stop: sufficient"
+    }
+  ],
+  "answer": {"text": "...", "citations": ["T-482"]},
+  "selection_explanation": "Searched tickets (P=0.81)...",
+  "cost_usd": 0.00009
+}
+```
+
+---
+
+## 8. Optional extensions
+
+### 8.1 Adaptive source selection
+Keep a Beta(α, β) prior per (query type, source), updated when that source supplied gold evidence. Final source score = blend of Jev P(useful) and the prior mean. Over time, the engine learns which sources pay off for which question types.
+
+### 8.2 Feedback-based improvement
+User feedback (or gold labels) updates the Beta priors and is appended to the calibration set; the combiner is refit periodically.
+
+### 8.3 Evidence-weight visualization
+Streamlit page: source probability bars, then per-round evidence scores, showing how weights change as new evidence arrives and older evidence is superseded.
+
+---
+
+## 9. Jev API reference
+
+Jev is **not** available on `/chat/completions`. Use the decisions endpoint:
+
+```
+POST https://openrouter.ai/api/alpha/decisions
+Authorization: Bearer $OPENROUTER_API_KEY
+```
+
+The request has `model`, `state` (string, object, or array), and `questions` (named map). Several questions can share one call.
+
+| Type | Required fields | Response |
+|---|---|---|
+| `noul` | `instructions` | `{"noul": 0.81}`: probability the condition holds |
+| `choice` | `instructions`, `criteria` (object: option → description) | `{"choice": "contradict", "probabilities": {...}, "confidence": 1}` |
+| `score` | `instructions`, `criteria` (ordered array of levels) | `{"score": 2.59, "legend": {...}, "probabilities": {...}, "confidence": 0.59}`: expected level |
+
+Example:
+
+```json
+{
+  "model": "typesafe/jev-1.13",
+  "state": "Claim A (ticket, 2026-10-01): timeout is 30s. Claim B (doc, 2025-03-01): timeout is 10s.",
+  "questions": {
+    "rel": {
+      "type": "choice",
+      "instructions": "How do claims A and B relate?",
+      "criteria": {"agree": "same fact", "contradict": "incompatible facts", "unrelated": "different topics"}
+    }
+  }
+}
+```
+
+Cost: about 300–450 input tokens per call, roughly $0.00001–0.00002. Output is free.
+
+---
+
+## 10. Project layout
+
+```
+context-selection-engine/
+├── cse/
+│   ├── connectors/      # base interface, sandbox adapter, mock, budget wrapper
+│   ├── jev.py           # decisions API client (noul/choice/score), retries
+│   ├── llm.py           # answer generation via OpenRouter chat
+│   ├── ranking.py       # ambiguity + source ranking
+│   ├── scoring.py       # relevance, directness, authority, freshness
+│   ├── calibrate.py     # logistic combiner, Brier/ECE, reliability plot
+│   ├── conflicts.py     # pairwise conflict check + resolution
+│   ├── pipeline.py      # main loop: rank → retrieve → score → check → answer
+│   ├── baseline.py      # uniform retrieval baseline
+│   ├── trace.py         # JSON trace writer
+│   └── eval.py          # metrics, results table
+├── app.py               # Streamlit view (optional)
+├── traces/              # per-question trace logs
+├── reports/             # results.md, calibration.md, plots
+├── tests/
+├── .env.example
+└── README.md
+```
+
+---
+
+## 11. Setup and usage
+
+```bash
+git clone https://github.com/vinay3254/context-selection-engine.git
+cd context-selection-engine
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env   # add OPENROUTER_API_KEY
+```
+
+```bash
+# answer one question
+python -m cse.pipeline "Why is login slow?" --budget 6
+
+# run evaluation: engine vs baseline
+python -m cse.eval --system both --budget 6
+
+# optional UI
+streamlit run app.py
+```
+
+**Never commit `.env`.** It is listed in `.gitignore`.
+
+---
+
+## 12. Build timeline (24 h, solo)
+
+| Hours | Work |
+|---|---|
+| 0–1 | Read sandbox and practice questions; configure keys |
+| 1–3 | Connector adapter, budget wrapper, BM25 |
+| 3–7 | Pipeline end-to-end on one question |
+| 7–9 | Conflict check, ambiguity check, abstain path |
+| 9–11 | Baseline and eval script |
+| 11–15 | Sleep |
+| 15–17 | Tune Jev instructions; fit and evaluate the calibrator |
+| 17–19 | Full run, results table, trace review |
+| 19–21 | Streamlit view (optional extensions) |
+| 21–24 | Buffer, demo script, slides |
+
+Everything that does not depend on organizer data (Jev client, budget wrapper, trace writer, metrics, mock connector) is built **before** the event.
