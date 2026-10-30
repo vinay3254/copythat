@@ -200,10 +200,10 @@ export default function App() {
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [dark, setDark] = useState(() => {
     try {
-      const saved = localStorage.getItem("cse.dark");
+      const saved = localStorage.getItem("cse.theme.v2");
       return saved
         ? saved === "1"
-        : matchMedia("(prefers-color-scheme: dark)").matches;
+        : false; // cream background by default
     } catch {
       return false;
     }
@@ -228,9 +228,9 @@ export default function App() {
     const media = matchMedia("(prefers-color-scheme: dark)");
     const follow = () => {
       try {
-        if (localStorage.getItem("cse.dark") === null) setDark(media.matches);
+        if (localStorage.getItem("cse.theme.v2") === null) setDark(false);
       } catch {
-        setDark(media.matches);
+        setDark(false);
       }
     };
     media.addEventListener("change", follow);
@@ -246,7 +246,7 @@ export default function App() {
   function toggleTheme() {
     setDark((d) => {
       try {
-        localStorage.setItem("cse.dark", d ? "0" : "1");
+        localStorage.setItem("cse.theme.v2", d ? "0" : "1");
       } catch {
         /* storage unavailable */
       }
