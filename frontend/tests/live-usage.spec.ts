@@ -12,7 +12,7 @@ test('Compare streams increasing counters and keeps session totals through new q
   await page.goto('/');
   await page.getByRole('group', { name: 'Answer mode' }).getByRole('button', { name: 'Compare', exact: true }).click();
   await ask(page, 'What is the current Orion timeout?');
-  for (const name of ['Context Engine', 'Standard LLM']) {
+  for (const name of ['CopyThat', 'Standard LLM']) {
     const counter = page.getByLabel(`${name} live usage`, { exact: true });
     await expect(counter).toBeVisible();
     await expect(counter).not.toHaveAttribute('data-tokens', '0');
@@ -22,7 +22,7 @@ test('Compare streams increasing counters and keeps session totals through new q
   }
   await expect(page.locator('.answer-message')).toHaveCount(2);
   await expect(page.locator('.usage-comparison')).toBeVisible();
-  for (const name of ['Context Engine', 'Standard LLM']) {
+  for (const name of ['CopyThat', 'Standard LLM']) {
     const card = page.locator('.answer-message').filter({ hasText: name });
     const tokens = Number(await card.locator('[data-total-tokens]').getAttribute('data-total-tokens'));
     expect(tokens).toBeGreaterThan(await page.evaluate(name => (window as any)[name], name));
@@ -33,7 +33,7 @@ test('Compare streams increasing counters and keeps session totals through new q
   expect(firstSession).toBeGreaterThan(0);
   const cardTotals = await page.locator('[data-total-tokens]').evaluateAll(cards => cards.reduce((sum, card) => sum + Number(card.getAttribute('data-total-tokens')), 0));
   expect(firstSession).toBe(cardTotals);
-  await page.getByRole('group', { name: 'Answer mode' }).getByRole('button', { name: 'Context Engine', exact: true }).click();
+  await page.getByRole('group', { name: 'Answer mode' }).getByRole('button', { name: 'CopyThat', exact: true }).click();
   await ask(page, 'Who is Priya Sharma?');
   await expect(page.locator('.answer-message')).toHaveCount(3);
   const clarify = page.locator('.answer-message').last();

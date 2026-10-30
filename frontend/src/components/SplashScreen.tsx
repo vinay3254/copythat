@@ -24,11 +24,11 @@ export function SplashScreen({ dark, onComplete }: SplashScreenProps) {
   }, [onComplete]);
 
   return (
-    <section className="splash-screen" aria-label="Context Engine introduction">
+    <section className="splash-screen" aria-label="CopyThat introduction">
       <GlassIconReveal
         className="splash-reveal"
         logo="/logo.png"
-        label="Context Engine"
+        label="CopyThat"
         logoScale={0.62}
         finalScale={0.78}
         tuning={{ startZoom: 1.25, glide: 1.6 }}
@@ -40,7 +40,7 @@ export function SplashScreen({ dark, onComplete }: SplashScreenProps) {
         loop={false}
       />
       <div className="splash-caption">
-        <p className="splash-title">Context Engine</p>
+        <p className="splash-title">CopyThat</p>
         <p className="splash-subtitle">The right context. Clearer answers.</p>
       </div>
       <button className="splash-skip" onClick={onComplete} aria-label="Skip introduction">

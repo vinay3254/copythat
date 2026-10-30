@@ -17,7 +17,7 @@ test('modes persist, Compare answers and SQL queries are inspectable', async ({ 
   await expect(page.locator('.answer-message').filter({ hasText: 'Standard LLM' })).toBeVisible();
   const sqlCard = page.locator('.answer-message').filter({ hasText: 'Standard LLM' });
   await expect(page.locator('.answer-metrics')).toHaveCount(2);
-  for (const card of [sqlCard, page.locator('.answer-message').filter({ hasText: 'Context Engine' })]) {
+  for (const card of [sqlCard, page.locator('.answer-message').filter({ hasText: 'CopyThat' })]) {
     await expect(card.locator('.answer-metrics')).toContainText(/\d[\d,]* tokens · \$\d+\.\d{5}/);
     const trigger = card.getByRole('button', { name: 'Token and cost usage; expand for breakdown' });
     await trigger.hover();

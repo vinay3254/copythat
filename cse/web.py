@@ -302,7 +302,7 @@ def main(argv: list[str] | None = None) -> None:
     app = WebApp(s, load_connector(s), combiner, make_decider=lambda: default_decider(s), make_llm=lambda: LLMClient(s))
     static = Path(__file__).resolve().parents[1] / "web"
     httpd = ThreadingHTTPServer((args.host, args.port), make_handler(app, static))
-    print(f"Context Selection Engine UI: http://{args.host}:{args.port}")
+    print(f"CopyThat UI: http://{args.host}:{args.port}")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

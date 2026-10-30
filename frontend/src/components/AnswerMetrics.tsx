@@ -54,7 +54,7 @@ export function UsageComparison({ data }: { data: CompareResponse }) {
   const b = data.llm_sql.result.usage;
   function comparison(x: number, y: number, unit: string) {
     if (x === y) return `Both systems used the same ${unit}`;
-    const name = x < y ? "Context Engine" : "Standard LLM";
+    const name = x < y ? "CopyThat" : "Standard LLM";
     const low = Math.min(x, y), high = Math.max(x, y);
     if (low === 0) return `${name} recorded zero ${unit}`;
     return unit === 'tokens' ? `${name} used ${(high / low).toFixed(1)}× fewer tokens` :

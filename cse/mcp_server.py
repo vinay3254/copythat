@@ -61,7 +61,7 @@ def _summary(resp: dict) -> dict:
 def answer(question: str, budget: int | None = None, mode: str = "engine") -> dict:
     """Answer a question with cited evidence, a clarifying question, or a reasoned refusal.
 
-    mode: "engine" (Context Engine, default) or "llm_sql" (Standard LLM writing SQL).
+    mode: "engine" (CopyThat, default) or "llm_sql" (Standard LLM writing SQL).
     The result includes token and cost usage.
     """
     if mode not in ("engine", "llm_sql"):
@@ -74,7 +74,7 @@ def answer(question: str, budget: int | None = None, mode: str = "engine") -> di
 
 @server.tool(annotations=READ_ONLY)
 def compare(question: str, budget: int | None = None) -> dict:
-    """Answer the same question with the Context Engine and the Standard LLM side by side,
+    """Answer the same question with the CopyThat and the Standard LLM side by side,
     including tokens, cost and latency for each."""
     resp = _app().ask(question, budget, mode="compare")
     return {name: _summary(resp[name]) for name in ("engine", "llm_sql") if name in resp}

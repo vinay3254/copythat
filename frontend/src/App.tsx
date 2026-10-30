@@ -473,7 +473,7 @@ export default function App() {
               e.preventDefault();
               newChat();
             }}
-            aria-label="Context Engine home"
+            aria-label="CopyThat home"
             className="brand-mark"
           >
             <Layers size={22} strokeWidth={1.6} />
@@ -527,7 +527,7 @@ export default function App() {
                 <span className="mobile-brand">
                   <Layers size={19} />
                 </span>
-                <span>Context Engine</span>
+                <span>CopyThat</span>
                 <ChevronRight size={13} className="breadcrumb-arrow" />
                 <span className="header-section">Assistant</span>
               </div>

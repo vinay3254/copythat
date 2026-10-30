@@ -3,7 +3,7 @@ import type { Mode } from "@/lib/api";
 
 export const MODE_LABELS: Record<Mode, string> = {
   llm_sql: "Standard LLM",
-  engine: "Context Engine",
+  engine: "CopyThat",
   compare: "Compare",
 };
 export const SPRING = {

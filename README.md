@@ -1,6 +1,6 @@
-# Context Selection Engine
+# CopyThat
 
-A query-aware context selection engine for AI agents. It decides **where to look** before retrieval, **what to trust** after retrieval, and **when to stop, ask, or abstain** — all within a fixed retrieval budget, with every decision logged for inspection.
+CopyThat is a query-aware context selection engine for AI agents. It decides **where to look** before retrieval, **what to trust** after retrieval, and **when to stop, ask, or abstain** — all within a fixed retrieval budget, with every decision logged for inspection.
 
 Built for *Challenge 1: An Intelligent Context Selection Engine*.
 
