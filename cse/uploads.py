@@ -74,6 +74,23 @@ def normalize_image(data: bytes) -> bytes:
     return out.getvalue()
 
 
+def read_scanned_pdf(data: bytes, transcribe, max_pages: int = 30) -> list[str]:
+    """Pages of a PDF without a text layer (a scan or "print to PDF"), read by the vision model."""
+    import subprocess
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        pdf = Path(tmp, "in.pdf")
+        pdf.write_bytes(data)
+        try:
+            subprocess.run(["pdftoppm", "-png", "-r", "110", "-l", str(max_pages), str(pdf), str(Path(tmp, "p"))],
+                           check=True, capture_output=True, timeout=120)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ValueError("this PDF has no text layer and its pages could not be rendered") from exc
+        pages = sorted(Path(tmp).glob("p-*.png"))
+        return [transcribe(base64.b64encode(normalize_image(page.read_bytes())).decode()) or "" for page in pages]
+
+
 def chunk_text(text: str, size: int = CHUNK_CHARS) -> list[str]:
     """Group paragraphs into chunks of about `size` characters."""
     paragraphs = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", text)]
@@ -120,7 +137,15 @@ class UploadStore:
                 raise ValueError("no readable content found in the image")
             chunks = [f"Image transcript: {c}" for c in chunk_text(text)]
         else:
-            chunks = chunk_text(parse_document(name, data))
+            try:
+                chunks = chunk_text(parse_document(name, data))
+            except ValueError:
+                chunks = []
+            if not chunks and Path(name).suffix.lower() == ".pdf" and transcribe is not None:
+                chunks = [f"Page {n}: {c}" for n, text in enumerate(read_scanned_pdf(data, transcribe), 1)
+                          for c in chunk_text(text)]
+            elif not chunks:
+                chunks = chunk_text(parse_document(name, data))  # re-raise the original problem
         if not chunks:
             raise ValueError("no readable text found in the file")
         self.delete(name)  # re-uploading a file replaces it
