@@ -457,7 +457,7 @@ context-selection-engine/
 ## 12. Setup and usage
 
 ```bash
-git clone https://github.com/vinay3254/context-selection-engine.git
+git clone https://github.com/vinay3254/copythat.git
 cd context-selection-engine
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
