@@ -1337,3 +1337,8 @@
 .upload-chip button { display: inline-flex; padding: 3px; border-radius: 999px; color: var(--muted-foreground); }
 .upload-chip button:hover { background: var(--accent); color: var(--foreground); }
 .upload-note { font-size: 12px; color: var(--muted-foreground); }
+
+.mcp-input { display: block; width: 100%; margin: .35rem 0 .8rem; padding: .5rem; border: 1px solid var(--border, #8886); border-radius: .4rem; background: transparent; color: inherit; }
+.mcp-form { margin-top: 1rem; padding: 1rem; border: 1px solid #8886; border-radius: .5rem; }
+.mcp-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflow: auto; font-size: .75rem; margin-top: 1rem; }
+.sources-dialog { max-height: 85vh; overflow-y: auto; }

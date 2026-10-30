@@ -17,3 +17,9 @@ def records() -> list[Record]:
         Record(id="D-2", source="docs", text="Billing runs nightly at 02:00 UTC",
                date=date(2026, 1, 5), kind="doc", topic="billing"),
     ]
+
+
+@pytest.fixture(autouse=True)
+def isolated_mcp_registry(tmp_path, monkeypatch):
+    # Owner-configured live sources must never be connected by unit tests.
+    monkeypatch.setenv("CSE_MCP_SOURCES_FILE", str(tmp_path / "mcp_sources.json"))

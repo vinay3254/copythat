@@ -538,6 +538,7 @@ export function DetailsPanel({
             <p className="pb-2 text-xs text-muted-foreground">
               Every decision is an event with an id and a parent.
             </p>
+            {data.trace.filter(e => e.type === 'mcp_call').map(e => <p key={e.id} className="text-sm mb-2">MCP · {String(e.server)} · {String(e.tool)} · {String(e.rows)} rows · {String(e.ms)} ms {e.error ? `· ${String(e.error)}` : ''}</p>)}
             <TraceTree events={data.trace} />
           </div>
         )}

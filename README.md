@@ -609,3 +609,113 @@ executable and `CSE_BROWSER_URL` to the server URL. Browser checks require worki
 answer/decision services; unit tests use fake clients. The built UI uses local
 assets and needs no CDN. Answer generation still requires the configured APIs.
 Evaluation stops without writing new metrics on service or judge failure.
+
+## MCP sources
+
+Open **Sources** beside Upload, choose **Add source**, then choose a preset or
+**Custom MCP server**. Save, **Test** with a sample query, inspect the preview,
+and enable the server. Every dataset shares the same registry. Dataset sources
+and uploaded files remain available alongside enabled MCP servers. The Context
+Engine searches these sources under its usual retrieval budget. Standard SQL
+mode still queries the dataset database; it does not search MCP tools.
+
+Configuration is stored in the gitignored root `mcp_sources.json`; start from
+`mcp_sources.example.json` if configuring by hand. The example presets are
+initially disabled. In a clean checkout:
+
+```bash
+cp mcp_sources.example.json mcp_sources.json
+# Put credential VALUES in .env or export them; never put them in registry JSON.
+# Start the application normally, then test and enable the selected sources.
+.venv/bin/python -m cse.web
+```
+
+For GitHub set `GITHUB_PERSONAL_ACCESS_TOKEN`. The official
+[GitHub MCP server](https://github.com/github/github-mcp-server/blob/main/README.md)
+runs with Docker using `ghcr.io/github/github-mcp-server` and read-only mode.
+Separate presets select `search_issues`, `search_pull_requests` and `search_code`.
+Docker must be installed and running.
+
+For Slack set `SLACK_MCP_XOXP_TOKEN` to a user OAuth token. The maintained
+[korotovsky Slack server](https://github.com/korotovsky/slack-mcp-server/blob/master/README.md)
+uses `npx -y slack-mcp-server@latest --transport stdio` and
+`conversations_search_messages` (`search_query`). Its README links the
+[installation configuration](https://github.com/korotovsky/slack-mcp-server/blob/master/docs/03-configuration-and-usage.md).
+Alternatively replace its environment map with references to both
+`SLACK_MCP_XOXC_TOKEN` and `SLACK_MCP_XOXD_TOKEN` for browser authentication.
+A bot token cannot search messages. Missing variables appear as **needs token**;
+the application only exposes variable names and whether each is set.
+
+The filesystem preset needs `MCP_FILESYSTEM_ROOT` set to an absolute folder path;
+the git preset needs `MCP_GIT_REPO` set to an absolute repository path. You can
+also replace their path placeholders in the argument list and `extra_args` with
+literal local paths. Filesystem retrieval calls `directory_tree` and
+`read_text_file`, then ranks file contents with BM25. It does not use the
+filename-only `search_files` tool. Git uses `git_log`; to read a revision, set
+`search_tool` to `git_show`, `query_arg` to `revision`, and retain
+`extra_args.repo_path`. Ask with a revision such as `HEAD:README.md`.
+
+Other shipped, upstream-documented packages:
+
+| Preset | Package | Configuration |
+| --- | --- | --- |
+| Filesystem | [`@modelcontextprotocol/server-filesystem`](https://github.com/modelcontextprotocol/servers/blob/main/src/filesystem/README.md) | Folder path; no token |
+| Git | [`mcp-server-git`](https://github.com/modelcontextprotocol/servers/blob/main/src/git/README.md) via `uvx` | Repository path; no token |
+| Fetch / web | [`mcp-server-fetch`](https://github.com/modelcontextprotocol/servers/blob/main/src/fetch/README.md) via `uvx` | `fetch` takes a URL query, not keywords |
+| Notion | [`@suekou/mcp-notion-server`](https://github.com/suekou/mcp-notion-server/blob/main/README.md) | `NOTION_API_TOKEN`; search tool discovered at connection time |
+| Linear | [`linear-mcp-server`](https://github.com/jerhadf/linear-mcp-server/blob/main/README.md) | `LINEAR_API_KEY`; `linear_search_issues`. Upstream is deprecated. |
+| Atlassian | [`mcp-atlassian`](https://github.com/sooperset/mcp-atlassian/blob/main/README.md) via `uvx` | Jira/Confluence URL, username and API token variables; search tool discovered |
+| Google Drive | [`@isaacphi/mcp-gdrive`](https://github.com/isaacphi/mcp-gdrive/blob/main/README.md) | `CLIENT_ID`, `CLIENT_SECRET`, `GDRIVE_CREDS_DIR`; prior interactive OAuth setup required. `gdrive_search` returns file metadata. |
+
+Custom stdio example (arguments are a JSON list, never a shell command):
+
+```json
+{
+  "name": "team-search",
+  "description": "Team incident reports and operational decisions",
+  "transport": "stdio",
+  "command": "npx",
+  "args": ["-y", "your-installed-mcp-package"],
+  "env": {"API_TOKEN": "${TEAM_SEARCH_TOKEN}"},
+  "enabled": true,
+  "search_tool": "search",
+  "query_arg": "query",
+  "extra_args": {"project": "operations"},
+  "field_map": {"text": "body", "author": "user.login"},
+  "authority_prior": 0.8
+}
+```
+
+Custom HTTP servers use `"transport": "http"`, `"url": "https://host/mcp"`
+and `"headers": {"Authorization": "Bearer ${TEAM_SEARCH_TOKEN}"}`. The UI's
+header map accepts variable names and supplies the Bearer prefix for
+Authorization. Use the registry file for other authentication prefixes.
+`env` applies to stdio; `headers` applies to HTTP. The command allowlist is
+`npx`, `uvx`, `docker`, `node`, `python`; an absolute executable also requires
+`confirmed_absolute_command: true` (the UI includes a confirmation checkbox).
+Set `CSE_MCP_SOURCES_FILE` to isolate a registry for another application instance.
+
+Omit `search_tool` to discover a search/query/find/list tool, preferring
+`readOnlyHint`. Write-like tool names and tools explicitly marked writable are
+rejected even when explicitly configured. Arguments follow the tool's schema;
+`query_arg`, `extra_args`, and dotted `field_map` paths cover unusual servers.
+Servers requiring mandatory non-query arguments need those in `extra_args`.
+
+Each search spends one retrieval; discovery is free. Connections are reused
+and reconnect on the next search after failure. Each MCP call has a 10-second
+timeout. Results are capped at 50 records, 250,000 response characters and 4,500
+characters per record. Filesystem search reads at most 40 supported text files,
+the first 200 lines and 20,000 characters per file, with a 20-second overall
+retrieval deadline. Tool calls, arguments with credentials redacted, row counts,
+time and errors appear in answer details and trace events. Server errors yield
+no records and leave other sources usable. Source URLs are retained in evidence.
+MCP citation chips include the server name.
+
+Management endpoints: `GET /api/mcp/sources`, `GET /api/mcp/presets`,
+`POST /api/mcp/sources` (add/update, including `enabled`),
+`POST /api/mcp/sources/delete` (`name`), and `POST /api/mcp/sources/test`
+(`name`, optional `query`; returns tools, selected tool and up to three records).
+The application binds to `127.0.0.1`.
+
+See [MCP verification results](docs/mcp-sources-verification.md) for real local
+server answers, trace excerpts, credential requirements and limitations.

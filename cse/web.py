@@ -34,6 +34,7 @@ from cse.long_context import LongContext
 from dataclasses import replace
 from urllib.parse import parse_qs, urlsplit
 from cse.uploads import MAX_BYTES, UploadStore, UploadsConnector
+from cse.mcp_sources import McpSourceRegistry, McpSourcesConnector, presets
 from cse.ui_data import evidence_rows, ranking_rows, round_rows, support_history
 
 EXAMPLES = [
@@ -67,10 +68,12 @@ class WebApp:
         make_decider: Callable[[], object],
         make_llm: Callable[[], object],
         today: date | None = None,
+        mcp_registry: McpSourceRegistry | None = None,
     ) -> None:
         self.settings = settings
         self.uploads = _upload_store(settings)
-        self.connector = UploadsConnector(connector, self.uploads)
+        self.mcp_registry = mcp_registry if mcp_registry is not None else McpSourceRegistry()
+        self.connector = McpSourcesConnector(UploadsConnector(connector, self.uploads), self.mcp_registry)
         self.combiner = combiner
         self.make_decider = make_decider
         self.make_llm = make_llm
@@ -105,7 +108,7 @@ class WebApp:
             if dataset not in self.datasets:
                 settings = replace(self.settings, dataset=dataset)
                 connector = load_connector(settings)
-                self.datasets[dataset] = WebApp(settings, connector, self.combiner, self.make_decider, self.make_llm, self.today)
+                self.datasets[dataset] = WebApp(settings, connector, self.combiner, self.make_decider, self.make_llm, self.today, mcp_registry=self.mcp_registry)
             return self.datasets[dataset]
 
     # ---- API ----------------------------------------------------------
@@ -251,10 +254,17 @@ def make_handler(app: WebApp, static_dir: Path):
             length = int(self.headers.get("Content-Length") or 0)
             if length > 64_000:
                 raise ValueError("request too large")
-            return json.loads(self.rfile.read(length) or b"{}")
+            body = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError("request body must be an object")
+            return body
 
         def do_GET(self):
             path = self.path.split("?", 1)[0]
+            if path == "/api/mcp/sources":
+                return self._json(200, {"sources": app.mcp_registry.list()})
+            if path == "/api/mcp/presets":
+                return self._json(200, {"presets": presets()})
             if path == "/api/uploads":
                 return self._json(200, {"files": app.uploads.files()})
             if path == "/api/meta":
@@ -299,6 +309,22 @@ def make_handler(app: WebApp, static_dir: Path):
                 body = self._body()
             except (ValueError, json.JSONDecodeError):
                 return self._json(400, {"error": "invalid JSON"})
+            if self.path.startswith("/api/mcp/"):
+                try:
+                    if self.path == "/api/mcp/sources":
+                        app.mcp_registry.add(body)
+                        return self._json(200, {"sources": app.mcp_registry.list()})
+                    if self.path == "/api/mcp/sources/delete":
+                        app.mcp_registry.remove(str(body.get("name", "")))
+                        return self._json(200, {"sources": app.mcp_registry.list()})
+                    if self.path == "/api/mcp/sources/test":
+                        name = str(body.get("name", ""))
+                        if name not in app.mcp_registry.entries:
+                            raise ValueError("Unknown MCP source; save it before testing")
+                        query = str(body.get("query", "context"))[:MAX_QUESTION]
+                        return self._json(200, app.mcp_registry.test(name, query))
+                except (ValueError, TypeError, KeyError, OSError):
+                    return self._json(400, {"error": "Invalid MCP configuration. Check command, argument list, transport and environment references."})
             if self.path in ("/api/ask", "/api/ask/stream"):
                 question = str(body.get("question", "")).strip()
                 if not question or len(question) > MAX_QUESTION:
@@ -367,7 +393,7 @@ def main(argv: list[str] | None = None) -> None:
 
     ap = argparse.ArgumentParser(description="Serve the Mimir-style web UI.")
     ap.add_argument("--port", type=int, default=8600)
-    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--host", choices=["127.0.0.1"], default="127.0.0.1")
     args = ap.parse_args(argv)
     s = Settings()
     path = s.report_dir / "combiner.json"

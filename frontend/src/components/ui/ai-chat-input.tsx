@@ -469,6 +469,9 @@ export interface PromptInputProps {
   onChange?: (value: string) => void;
   maxAttachments?: number;
   allowAttachments?: boolean;
+  /** When set, the + button opens a file picker and passes the chosen files here (e.g. document upload). */
+  onUploadFiles?: (files: FileList) => void;
+  uploadAccept?: string;
   collapsedWidth?: number;
   expandedWidth?: number;
   initialModel?: string;
@@ -490,6 +493,8 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
       onChange,
       maxAttachments = 6,
       allowAttachments = true,
+      onUploadFiles,
+      uploadAccept,
       collapsedWidth = 320,
       expandedWidth = 480,
       initialModel,
@@ -819,7 +824,9 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
       setEffortIndex((prev) => (prev + 1) % efforts.length);
     };
 
+    const uploadInputRef = useRef<HTMLInputElement>(null);
     const openFileChooser = (e: React.MouseEvent) => {
+      if (onUploadFiles) { e.stopPropagation(); uploadInputRef.current?.click(); return; }
       e.stopPropagation();
       fileInputRef.current?.click();
     };
@@ -920,6 +927,17 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
             tabIndex={-1}
             aria-hidden="true"
           />
+          {onUploadFiles && (
+            <input
+              ref={uploadInputRef}
+              type="file"
+              multiple
+              accept={uploadAccept}
+              className="hidden"
+              aria-hidden="true"
+              onChange={(e) => { if (e.target.files?.length) onUploadFiles(e.target.files); e.target.value = ""; }}
+            />
+          )}
 
           {/* Independent Attachment Tab (Slides up from behind the prompt input) */}
           <div
@@ -1183,12 +1201,14 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                 </span>
               </button>
 
-              {allowAttachments && (
+              {(allowAttachments || onUploadFiles) && (
                 <button
                   type="button"
+                  title={onUploadFiles ? "Upload documents or images" : undefined}
+                  aria-label={onUploadFiles ? "Upload documents or images" : "Add images"}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={openFileChooser}
-                  disabled={attachments.length >= maxAttachments}
+                  disabled={!onUploadFiles && attachments.length >= maxAttachments}
                   className="ml-auto flex size-7 items-center justify-center rounded-full text-muted-foreground transition-all duration-200 hover:bg-accent/60 hover:text-foreground outline-none cursor-default disabled:opacity-40 disabled:pointer-events-none"
                 >
                   <PlusIcon />
