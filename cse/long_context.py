@@ -9,14 +9,22 @@ from cse.types import Result
 from cse.usage import snapshot, usage_delta
 
 
-def render_corpus(connector):
+def render_corpus(connector, observed=None):
+    def render(record):
+        if observed is not None:
+            observed[record.id] = record
+        return record.render()
     if hasattr(connector, 'connect'):
         # Keep one read-only snapshot for the entire request.
         with connector.connect() as db:
-            return '\n'.join(connector.render(db, source, row).render()
+            corpus = '\n'.join(render(connector.render(db, source, row))
                              for source, (table, _) in connector.tables.items()
                              for row in db.execute(f'SELECT * FROM {table} ORDER BY rowid'))
-    return '\n'.join(connector.records[key].render() for key in connector.records)
+        store = getattr(connector, 'memory_store', None)
+        if store and store.settings()['enabled']:
+            corpus += '\n' + '\n'.join(render(store.records[m['id']]) for m in store.list())
+        return corpus
+    return '\n'.join(render(connector.records[key]) for key in connector.records)
 
 
 class LongContext:
@@ -30,7 +38,10 @@ class LongContext:
         start = time.perf_counter()
         before = (snapshot(None), snapshot(self.llm))
         trace = Trace(question, 'long-context')
-        corpus = render_corpus(self.connector)
+        observed = {}
+        corpus = render_corpus(self.connector, observed)
+        store = getattr(self.connector, "memory_store", None)
+        self.answer_snapshot = store.prepare_answer(question, self.connector, observed) if store else None
         tokens = len(corpus) // 4
         trace.add('corpus', records=len(self.connector.records), estimated_tokens=tokens)
         limit = self.settings.long_context_max_tokens

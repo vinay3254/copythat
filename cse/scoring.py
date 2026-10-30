@@ -24,6 +24,8 @@ def freshness(d: date | None, today: date, half_life_days: float) -> float:
 
 
 def authority(record: Record, source: Source) -> float:
+    if record.source == "memory" and record.kind == "memory":
+        return source.authority_prior
     return source.authority_prior * ROLE_WEIGHT.get(record.author_role or "", UNKNOWN_ROLE_WEIGHT)
 
 

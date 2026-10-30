@@ -1,3 +1,4 @@
+import { MemoryPanel, remember } from './components/MemoryPanel';
 import { RemoteGate } from './components/RemoteControl';
 import { get, remotePost, type RemoteSession } from './lib/remote';
 import { McpSourcesPanel } from './components/McpSourcesPanel';
@@ -15,6 +16,7 @@ import {
   ArrowDown,
   ArrowUpRight,
   BookOpen,
+  Brain,
   Check,
   ChevronRight,
   CircleHelp,
@@ -53,7 +55,7 @@ import { displayText, registerModelNames, formatCost } from "@/lib/display";
 import { cn } from "@/lib/utils";
 
 type Msg =
-  | { id: number; role: "user"; text: string }
+  | { id: number; role: "user"; text: string; memoryText?: string }
   | { id: number; role: "bot"; data: AskResponse }
   | { id: number; role: "comparison"; data: CompareResponse }
   | { id: number; role: "pending"; mode: Mode; completed?: Partial<Record<"engine" | "llm_sql" | "long_context", AskResponse>> }
@@ -68,6 +70,7 @@ const EXAMPLE_ICONS = [
   CircleHelp,
   MessageCircle,
   BookOpen,
+  Brain,
 ];
 const SOURCE_ICONS = [BookOpen, MessageCircle, Ticket];
 const SOURCE_LABELS: Record<string, string> = {
@@ -120,6 +123,7 @@ function AnswerText({
             aria-label={`View evidence ${id}`}
             className="citation-chip"
           >
+            {id.startsWith('MEM-') && <Brain size={12} aria-label="Memory" />}
             {records?.[id]?.kind === 'mcp' ? `${records[id].source} · #${id.split('-').slice(-2, -1)[0]}` : id}
             <ArrowUpRight size={10} />
           </button>
@@ -158,6 +162,22 @@ function Workspace() {
   const [showSplash, setShowSplash] = useState(true);
   const finishSplash = useCallback(() => setShowSplash(false), []);
   const [draft, setDraft] = useState("");
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [memoryNote, setMemoryNote] = useState('');
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const saved = (event: Event) => {
+      if ((event as CustomEvent).detail?.kind !== 'saved') return;
+      setMemoryNote('Remembered');
+      clearTimeout(timer);
+      timer = setTimeout(() => setMemoryNote(''), 3500);
+    };
+    window.addEventListener('copythat-memory', saved);
+    return () => { clearTimeout(timer); window.removeEventListener('copythat-memory', saved); };
+  }, []);
+  function saveMemory(text: string) {
+    void remember(text).catch(() => setMemoryNote('Could not save memory.'));
+  }
   const [mode, setMode] = useState<Mode>(() => {
     try {
       const value = localStorage.getItem("cse.mode");
@@ -236,7 +256,7 @@ function Workspace() {
       let currentLive: typeof live = {};
       let running = false;
       for (const [i, message] of snapshot.messages.entries()) {
-        next.push({ id: i * 2, role: 'user', text: `${message.device === 'laptop' ? 'Laptop' : 'Device ' + message.device.slice(0, 6)} · ${message.request.question}` });
+        next.push({ id: i * 2, role: 'user', memoryText: message.request.question, text: `${message.device === 'laptop' ? 'Laptop' : 'Device ' + message.device.slice(0, 6)} · ${message.request.question}` });
         if (message.answer) {
           const data = message.answer;
           next.push('engine' in data ? { id: i * 2 + 1, role: 'comparison', data } : { id: i * 2 + 1, role: 'bot', data });
@@ -271,6 +291,7 @@ function Workspace() {
       const text = event.type === 'device' ? (data.kind === 'revoked' ? 'A device was revoked' : 'A phone connected') : data.kind === 'answer' ? 'Your answer is ready' : 'Approval needed';
       window.dispatchEvent(new CustomEvent('copythat-notification', { detail: text }));
     };
+    events.addEventListener('memory', e => window.dispatchEvent(new CustomEvent('copythat-memory', { detail: JSON.parse((e as MessageEvent).data) })));
     events.addEventListener('notification', notify); events.addEventListener('device', notify);
     events.onopen = () => setRemoteNote('');
     events.onerror = () => { setRemoteNote('Reconnecting…'); void get('/api/remote/whoami').catch(() => location.reload()); };
@@ -412,6 +433,7 @@ function Workspace() {
           </p>
         )}
         <AnswerMetrics data={data} />
+        <button className="details-button" aria-label="Remember this answer" onClick={() => saveMemory(result.answer)}><Brain size={13} />Remember this</button>
         {data.gold && (
           <p className="gold-marker" role="status">
             {(data.gold.expected_action === result.action ||
@@ -576,6 +598,7 @@ function Workspace() {
                 </select>
                 <span className="text-xs text-muted-foreground">{meta?.record_count?.toLocaleString()} records</span>
                 <button className="upload-button" onClick={() => setSourcesOpen(true)}><BookOpen size={13} />Sources</button>
+                <button className="upload-button" onClick={() => setMemoryOpen(true)}><Brain size={13} />Memory</button>
                 <label className="upload-button" title="Upload documents or images (PDF, Word, text, Markdown, CSV, JSON, PNG, JPG, WebP)">
                   <Paperclip size={13} />
                   {uploads.length ? `${uploads.length} doc${uploads.length > 1 ? "s" : ""}` : "Upload"}
@@ -776,6 +799,7 @@ function Workspace() {
                         return (
                           <div key={message.id} className="user-message">
                             <div>{displayText(message.text)}</div>
+                            <button className="details-button" aria-label="Remember this message" onClick={() => saveMemory(message.memoryText ?? message.text)}><Brain size={13} />Remember this</button>
                           </div>
                         );
                       if (message.role === "pending")
@@ -913,6 +937,8 @@ function Workspace() {
             </p>
           )}
         </dialog>
+        {memoryNote && <div className="memory-toast" role="status">{memoryNote}</div>}
+        {memoryOpen && <MemoryPanel onClose={() => setMemoryOpen(false)} />}
         <PhoneConnectModal
           isOpen={connectModalOpen}
           onClose={() => setConnectModalOpen(false)}

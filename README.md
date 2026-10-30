@@ -816,3 +816,55 @@ cd frontend && npm run build
 # From frontend/ (use CSE_CHROMIUM_PATH if Chromium is installed elsewhere):
 CSE_BROWSER_URL=http://127.0.0.1:8613 npx playwright test remote.spec.ts stream-parser.spec.ts
 ```
+
+## Memory
+
+CopyThat shares saved facts and preferences across all conversations, datasets,
+and paired devices on the same server. Start `.venv/bin/python -m cse.web`, then
+open **Memory** in the header. Add or search facts, edit them inline, pin them,
+delete them, or confirm **Forget everything** to remove saved facts and cached
+answers. Existing conversations and their historical answers remain in chat.
+
+Start a message with **remember**, **note that**, or **from now on** to save the
+text after that trigger. For example, `Remember: Priya means Priya Sharma in
+Platform`. CopyThat acknowledges it without retrieval or model calls. Use
+**Remember this** on a user message or answer to save its full text. Nothing else
+is silently captured as a user fact. Saved identity context can resolve a later
+ambiguous question; memory evidence uses brain citation chips such as `[MEM-3]`.
+Memories have authority 0.95 and freshness based on their last edit date.
+
+**Use memory** controls capture, retrieval, and answer reuse. Explicit saves and
+management remain available while it is off. **Reuse checked answers** separately
+controls answer reuse. Eligible answers use exact normalized question matching or
+FTS candidates with token-set intersection/union of at least 0.85, within the same
+dataset and answer mode. A hit shows **From memory · checked <time>** and spends
+zero model tokens. Each reuse refreshes connector searches and verifies citation
+contents/dates, source membership, and topic search results. New or changed topic
+records, vanished citations, failed or truncated freshness checks force a normal
+run. Clarifications, withheld answers and answers with unresolved conflicts are
+never reused. Reuse fails closed with enabled MCP sources, whose adapter cannot
+currently certify freshness after transport failures. Trace events record
+`memory_hit` or `memory_miss` and the reason.
+
+Storage is SQLite with FTS5 in the gitignored `reports/memory.db`, owner-only
+(0600). A custom report directory relocates it alongside the other local stores.
+Remote devices may read, add and edit; remote delete/clear requests require the
+existing **Allow once / Deny** approval flow, bound to the exact operation.
+The laptop can delete directly. IDs are `MEM-<n>` and are never recycled.
+
+Authenticated endpoints: `GET /api/memory` (optional `?q=`), `POST /api/memory`
+(`text`, optional `pinned` and `source`; include `id` to update),
+`POST /api/memory/delete` (`id`), `POST /api/memory/clear`, and
+`POST /api/memory/settings` (boolean `enabled`, `answer_reuse`). POSTs require
+`X-CopyThat-Request: 1`, as do other application APIs.
+
+Deterministic coverage uses fake models and real SQLite/HTTP/SSE:
+
+```bash
+.venv/bin/pytest -q
+cd frontend && npm run build
+# In another terminal from the repository root:
+.venv/bin/python -m tests.browser_server
+# From frontend/; optionally set CSE_CHROMIUM_PATH to an installed Chrome:
+CSE_BROWSER_URL=http://127.0.0.1:8613 npx playwright test memory.spec.ts
+```

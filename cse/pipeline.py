@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import time
 import re
-from datetime import date
+from datetime import date, datetime
 
 from cse.clarification import clarifying_question, readable_text
 from cse.calibrate import Combiner
@@ -21,6 +21,7 @@ from cse.trace import Trace
 from cse.progress import observe_client, observe_run, latency_breakdown, emit
 from cse.usage import snapshot, usage_delta
 from cse.types import Evidence, Result, Source
+from cse.memory import capture_text
 
 SUFFICIENT = (
     "True when the accepted evidence fully and consistently answers the query. "
@@ -141,6 +142,12 @@ class Engine:
 
     @observe_run
     def run(self, question: str, budget: int | None = None) -> tuple[Result, Trace]:
+        original_question = question
+        memory = getattr(self.connector, "memory_store", None)
+        memory_context = []
+        checked = None
+        captured = False
+        answer_snapshot = None
         s = self.settings
         budget = s.budget if budget is None else budget
         trace = Trace(question, self.name)
@@ -158,7 +165,7 @@ class Engine:
             trace.add("answer", action=action, text=answer, citations=citations or [])
             usage = usage_delta(usage0, self.jev, self.llm)
             result = Result(
-                question=question,
+                question=original_question,
                 action=action,
                 answer=answer,
                 citations=citations or [],
@@ -170,11 +177,45 @@ class Engine:
                 latency_breakdown=latency_breakdown(),
                 latency_s=round(time.perf_counter() - t0, 3),
                 trace_id=trace.id,
+                memory_checked=checked,
+                remembered=captured,
             )
+            if memory and not captured and not checked:
+                memory.save_answer(result, s.dataset + ':' + self.name, self.connector, baseline=answer_snapshot)
             trace.add("latency_breakdown", **result.latency_breakdown)
             trace.add("result", **result.model_dump(exclude={"question"}))
             trace.save(s.trace_dir)
             return result, trace
+
+        if memory:
+            fact = capture_text(question)
+            if fact:
+                if not memory.settings()['enabled']:
+                    return finish('answered', 'Memory is disabled. Enable it in the Memory panel to save facts.')
+                item = memory.add(fact)
+                captured = True
+                emit('remembered', id=item['id'])
+                emit('answer_delta', text='Remembered.')
+                return finish('answered', f"Remembered [{item['id']}].", [item['id']])
+            hit, reason = memory.reuse(question, s.dataset + ':' + self.name, self.connector)
+            trace.add('memory_hit' if hit else 'memory_miss', reason=reason)
+            if hit:
+                checked = datetime.now().astimezone().isoformat(timespec='seconds')
+                emit('answer_delta', text=hit['answer'])
+                return finish('answered', hit['answer'], hit['citations'], 'From memory · checked ' + checked)
+            if memory.settings()['enabled']:
+                candidates = memory.search(question, 8)
+                if candidates:
+                    state = f"Query: {question}\nUser-requested memories:\n" + '\n'.join(r.render() for r in candidates)
+                    decision = self.jev.decide(state, {'memory_disambiguates': noul(
+                        'True only when these memories clearly and uniquely resolve the identity or meaning '
+                        'of an ambiguous name or reference in the query. False for a mere keyword match, '
+                        'conflicting identities, or an unrelated preference.',
+                        meta={'query': question, 'text': ' '.join(r.text for r in candidates)})}, trace, 'memory_context')
+                    if float(decision['memory_disambiguates']['noul']) >= .95:
+                        memory_context = candidates
+                        question += "\nIdentity context explicitly remembered by the user: " + ' '.join(r.render() for r in candidates)
+                        trace.add('memory_context', ids=[r.id for r in candidates])
 
         retrieval_query = claim_fact_query(question)
         if retrieval_query != question:
@@ -337,6 +378,13 @@ class Engine:
         notes = [f"{l} is contradicted by {w} (fresher or more authoritative)" for l, w in losers.items()]
         notes += [f"{old} is outdated, superseded by {new}" for old, new in stale.items()]
         note = " ".join([note] + notes).strip()
+        if memory_context:
+            # Preserve the identity evidence in the answer even when another source supplies the fact.
+            present = {e.record.id for e in usable}
+            usable += [Evidence(record=r, authority=.95, p_support=1) for r in memory_context if r.id not in present]
+            note += " Cite the remembered identity context used to resolve the question."
+        if memory:
+            answer_snapshot = memory.prepare_answer(original_question, self.connector, {e.record.id: e.record for e in usable})
         text, cites = self.llm.answer(question, usable, note)
         if not text:
             error = getattr(self.llm, "last_error", "") or "empty response"
@@ -347,6 +395,11 @@ class Engine:
         if not cites or is_refusal(text):
             return finish("withheld", "The available evidence does not support an answer.",
                           explanation=self._explain(probs, searched, []))
+        if memory_context:
+            for record in memory_context:
+                if record.id not in cites:
+                    cites.append(record.id)
+                    text += f" [{record.id}]"
         return finish(action, text, cites, self._explain(probs, searched, cites))
 
     def _explain(self, probs: dict[str, float], searched: list[str], cites: list[str]) -> str:

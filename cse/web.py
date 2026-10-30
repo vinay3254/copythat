@@ -29,6 +29,9 @@ from cse.baseline import NaiveBaseline, make_b1
 from cse.calibrate import Combiner
 from cse.config import Settings
 from cse.pipeline import Engine
+from cse.memory import MemoryStore, MemoryConnector, capture_text
+from cse.types import Result
+from cse.trace import Trace
 from cse.sql_agent import SQLAgent
 from cse.long_context import LongContext
 from dataclasses import replace
@@ -49,6 +52,16 @@ MAX_QUESTION = 4000  # long multi-part research questions are allowed
 
 
 _STORES: dict = {}
+_MEMORY_STORES: dict = {}
+_STORE_LOCK = threading.Lock()
+
+
+def _memory_store(settings):
+    path = (Path(settings.report_dir) / "memory.db").resolve()
+    with _STORE_LOCK:
+        if path not in _MEMORY_STORES:
+            _MEMORY_STORES[path] = MemoryStore(path)
+        return _MEMORY_STORES[path]
 
 
 def _upload_store(settings) -> UploadStore:
@@ -74,7 +87,8 @@ class WebApp:
         self.settings = settings
         self.uploads = _upload_store(settings)
         self.mcp_registry = mcp_registry if mcp_registry is not None else McpSourceRegistry()
-        self.connector = McpSourcesConnector(UploadsConnector(connector, self.uploads), self.mcp_registry)
+        self.memory = _memory_store(settings)
+        self.connector = MemoryConnector(McpSourcesConnector(UploadsConnector(connector, self.uploads), self.mcp_registry), self.memory)
         self.combiner = combiner
         self.make_decider = make_decider
         self.make_llm = make_llm
@@ -199,12 +213,45 @@ class WebApp:
             names += list(dict.fromkeys(c for c in (compare or []) if c in ("B1", "B0")))
         budget = self.settings.budget if budget is None else max(0, min(int(budget), 20))
 
+        # Capture once even in Compare; every mode skips retrieval and model calls.
+        if capture_text(question):
+            system, _ = self._system('engine', False)
+            result, trace = system.run(question, budget)
+            response = {name: self._response(name, result, trace, False) for name in names}
+            if result.remembered:
+                self.sessions.broadcast('memory', {'kind': 'saved', 'id': result.citations[0]})
+            if progress:
+                for name, out in response.items():
+                    progress('system_done', {'system': name, 'response': out})
+            return response if mode == 'compare' else response[mode]
+
         def run(name: str):
+            if name != 'engine':
+                hit, reason = self.memory.reuse(question, self.settings.dataset + ':' + name, self.connector)
+                if hit:
+                    from datetime import datetime
+                    checked = datetime.now().astimezone().isoformat(timespec='seconds')
+                    trace = Trace(question, name)
+                    trace.add('memory_hit', reason=reason)
+                    result = Result(question=question, action='answered', answer=hit['answer'], citations=hit['citations'],
+                                    budget=budget, explanation='From memory · checked ' + checked,
+                                    memory_checked=checked, trace_id=trace.id)
+                    trace.add('answer', action=result.action, text=result.answer, citations=result.citations)
+                    trace.add('result', **result.model_dump(exclude={'question'}))
+                    trace.save(self.settings.trace_dir)
+                    response = self._response(name, result, trace, False)
+                    if progress:
+                        progress('system_done', {'system': name, 'response': response})
+                    return response
             system, decider = self._system(name, adaptive)
             def notify(event, payload):
                 if progress:
                     progress(event, {**payload, "system": name})
             result, trace = system.run(question, budget, progress=notify) if progress else system.run(question, budget)
+            if name != 'engine':
+                trace.add('memory_miss', reason=reason)
+                self.memory.save_answer(result, self.settings.dataset + ':' + name, self.connector, baseline=getattr(system, 'answer_snapshot', None))
+                trace.save(self.settings.trace_dir)
             primary = getattr(decider, "primary", None)
             disabled = bool(primary is not None and primary.disabled)
             response = self._response(name, result, trace, disabled)
@@ -364,6 +411,9 @@ def make_handler(app: WebApp, static_dir: Path):
             if path.startswith('/api/'):
                 if not self._guard(local_only=path == '/api/network'):
                     return
+                from cse.memory_http import route as memory_route
+                if memory_route(self, app, 'GET', path):
+                    return
                 if route(self, app, 'GET', path):
                     return
             if path == "/api/mcp/sources":
@@ -416,6 +466,9 @@ def make_handler(app: WebApp, static_dir: Path):
                     body = self._body()
                 except (ValueError, json.JSONDecodeError, RecursionError):
                     return self._json(400, {'error': 'Invalid JSON'})
+                from cse.memory_http import route as memory_route
+                if memory_route(self, app, 'POST', path, body):
+                    return
                 if route(self, app, 'POST', path, body):
                     return
                 if path == '/api/uploads/delete' or path == '/api/mcp/sources':

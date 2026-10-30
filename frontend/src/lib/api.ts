@@ -31,6 +31,8 @@ export interface Result {
   latency_breakdown?: Record<string, number>;
   latency_s: number;
   trace_id: string;
+  memory_checked?: string | null;
+  remembered?: boolean;
 }
 
 export interface RankRow {

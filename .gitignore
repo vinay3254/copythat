@@ -19,3 +19,5 @@ traces/*.png
 node_modules/
 frontend/node_modules/
 reports/remote/
+
+reports/memory.db*

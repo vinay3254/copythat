@@ -105,6 +105,8 @@ def test_web_progress_is_running_usage_and_final_response(tmp_path):
             self.cost_usd += .001
             return super().answer(*args)
     web = WebApp(Settings(trace_dir=tmp_path, report_dir=tmp_path), MockConnector(), Combiner(), make_jev, lambda: Metered(cite_all))
+    # This test measures model progress isolation; reuse has its own zero-token tests.
+    web.memory.set_settings(answer_reuse=False)
     events = []
     out = web.ask('What is the current login session timeout?', 2, progress=lambda e, d: events.append((e, d)))
     usage = [d for e, d in events if e == 'usage']
@@ -125,6 +127,8 @@ def test_parallel_web_users_isolate_progress(tmp_path):
             self.cost_usd += .002
             return super().answer(*args)
     web = WebApp(Settings(trace_dir=tmp_path, report_dir=tmp_path), MockConnector(), Combiner(), make_jev, lambda: Metered(cite_all))
+    # This test measures model progress isolation; reuse has its own zero-token tests.
+    web.memory.set_settings(answer_reuse=False)
     def run(_):
         events = []
         out = web.ask('What is the current login session timeout?', 2, progress=lambda e, d: events.append((e, d)))
