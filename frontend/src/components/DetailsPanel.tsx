@@ -4,7 +4,14 @@ import { cn } from "@/lib/utils";
 import { OUTCOME, type AskResponse } from "@/lib/api";
 import { displayPayload, displayText } from "@/lib/display";
 
-const TABS = ["Overview", "Evidence", "Rounds", "Compare", "Trace"] as const;
+const TABS = [
+  "Overview",
+  "Evidence",
+  "Rounds",
+  "Compare",
+  "Queries",
+  "Trace",
+] as const;
 type Tab = (typeof TABS)[number];
 const LINE_COLORS = [
   "var(--foreground)",
@@ -165,7 +172,9 @@ export function DetailsPanel({
   focus: string | null;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>(focus ? "Evidence" : "Overview");
+  const [tab, setTab] = useState<Tab>(
+    focus ? "Evidence" : data?.mode === "llm_sql" ? "Queries" : "Overview",
+  );
   const panelRef = useRef<HTMLElement>(null);
   const [sheet, setSheet] = useState(() => window.innerWidth < 1200);
   useEffect(() => {
@@ -302,6 +311,30 @@ export function DetailsPanel({
           <p className="text-sm text-muted-foreground">
             No answer selected yet.
           </p>
+        )}
+
+        {data && tab === "Queries" && (
+          <Section title="SQL queries">
+            {data.sql.length === 0 ? (
+              <p>No SQL queries were run.</p>
+            ) : (
+              data.sql.map((q, i) => (
+                <div key={i} className="query-card">
+                  <p>
+                    Query {i + 1} · {q.rows.length} rows · {f(q.ms, 1)} ms
+                  </p>
+                  <pre>{displayText(q.query)}</pre>
+                  {q.error && (
+                    <p className="text-bad">{displayText(q.error)}</p>
+                  )}
+                  <details>
+                    <summary>Query results</summary>
+                    <pre>{JSON.stringify(displayPayload(q.rows), null, 2)}</pre>
+                  </details>
+                </div>
+              ))
+            )}
+          </Section>
         )}
 
         {data && tab === "Overview" && (

@@ -1115,3 +1115,117 @@
     font-size: 9px;
   }
 }
+.mode-switch {
+  display: flex;
+  position: relative;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--muted);
+  gap: 2px;
+}
+.mode-switch button {
+  position: relative;
+  padding: 7px 10px;
+  font-size: 11px;
+  white-space: nowrap;
+  border-radius: 7px;
+}
+.mode-switch button > span:last-child {
+  position: relative;
+  z-index: 1;
+}
+.mode-switch button[aria-pressed="true"] {
+  color: var(--accent-ink);
+}
+.mode-thumb {
+  position: absolute;
+  inset: 0;
+  background: var(--background);
+  border-radius: 7px;
+  box-shadow: 0 1px 4px #20162712;
+}
+.compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+.compare-grid .answer-message,
+.compare-grid .pending-state {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 18px;
+}
+.conversation-column.has-compare {
+  max-width: 1120px;
+}
+.gold-marker {
+  font-size: 12px;
+  color: var(--accent-ink);
+  margin: 14px 0;
+  padding: 10px 12px;
+  background: var(--lavender);
+  border-radius: 8px;
+}
+.gold-marker span,
+.gold-marker small {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted-foreground);
+}
+.query-card {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12px;
+}
+.query-card pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  padding: 12px 0;
+}
+.loading-shimmer {
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    var(--lavender) 50%,
+    transparent 80%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+  border-radius: 12px;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@media (max-width: 950px) {
+  .app-header {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 90px;
+    gap: 10px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+  .mode-switch {
+    order: 3;
+    margin: 0 auto;
+  }
+}
+@media (max-width: 700px) {
+  .compare-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .compare-grid .answer-message {
+    margin: 10px 0;
+  }
+}

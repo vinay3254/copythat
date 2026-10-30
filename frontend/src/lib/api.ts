@@ -1,6 +1,13 @@
 // Types and calls for the Python server (cse/web.py).
 
-export type Action = "answered" | "answered_with_conflict" | "clarify" | "withheld";
+export type Mode = "engine" | "llm_sql" | "compare";
+export interface CompareResponse {
+  engine: AskResponse;
+  llm_sql: AskResponse;
+}
+
+export type Action =
+  "answered" | "answered_with_conflict" | "clarify" | "withheld";
 
 export interface Result {
   question: string;
@@ -15,15 +22,55 @@ export interface Result {
   trace_id: string;
 }
 
-export interface RankRow { source: string; p_useful: number; searched: boolean; skipped: boolean }
-export interface RoundRow { round: number; source: string; new: string; p_sufficient: number | null; p_underspecified: number | null; decision: string }
-export interface EvidenceRow {
-  id: string; source: string; date: string; relevance: number; directness: number; authority: number;
-  freshness: number; credibility: number; p_support: number | null; status: string; text: string;
+export interface RankRow {
+  source: string;
+  p_useful: number;
+  searched: boolean;
+  skipped: boolean;
 }
-export interface TraceEvent { seq: number; id: string; parent: string | null; type: string; [k: string]: unknown }
+export interface RoundRow {
+  round: number;
+  source: string;
+  new: string;
+  p_sufficient: number | null;
+  p_underspecified: number | null;
+  decision: string;
+}
+export interface EvidenceRow {
+  id: string;
+  source: string;
+  date: string;
+  relevance: number;
+  directness: number;
+  authority: number;
+  freshness: number;
+  credibility: number;
+  p_support: number | null;
+  status: string;
+  text: string;
+}
+export interface TraceEvent {
+  seq: number;
+  id: string;
+  parent: string | null;
+  type: string;
+  [k: string]: unknown;
+}
 
 export interface AskResponse {
+  mode: "engine" | "llm_sql";
+  sql: {
+    query: string;
+    rows: Record<string, unknown>[];
+    error: string | null;
+    ms: number;
+  }[];
+  rows_read: number;
+  gold?: {
+    expected_action: Action;
+    answer: string;
+    correct_citations: boolean;
+  };
   result: Result;
   ambiguity: number | null;
   thresholds: { ambiguity: number; floor: number };
@@ -49,7 +96,11 @@ export interface Meta {
 }
 
 async function post<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data as T;
@@ -61,13 +112,21 @@ export const api = {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response.json();
   },
-  ask: (body: { question: string; budget: number; compare: string[]; adaptive: boolean }) => post<AskResponse>("/api/ask", body),
-  feedback: (trace_id: string, helpful: boolean) => post<{ ok: boolean; priors: Meta["priors"] }>("/api/feedback", { trace_id, helpful }),
+  ask: (body: { question: string; budget: number; mode: Mode }) =>
+    post<AskResponse | CompareResponse>("/api/ask", body),
+  feedback: (trace_id: string, helpful: boolean) =>
+    post<{ ok: boolean; priors: Meta["priors"] }>("/api/feedback", {
+      trace_id,
+      helpful,
+    }),
 };
 
 export const OUTCOME: Record<Action, { label: string; tone: string }> = {
   answered: { label: "Answered", tone: "text-ok bg-ok/10" },
-  answered_with_conflict: { label: "Sources disagree", tone: "text-info bg-info/10" },
+  answered_with_conflict: {
+    label: "Sources disagree",
+    tone: "text-info bg-info/10",
+  },
   clarify: { label: "Needs clarification", tone: "text-warn bg-warn/15" },
   withheld: { label: "Not enough evidence", tone: "text-bad bg-bad/10" },
 };

@@ -1,3 +1,11 @@
+import {
+  AnimatePresence,
+  MotionConfig,
+  motion,
+  useReducedMotion,
+} from "motion/react";
+import { ModeSwitch, MODE_LABELS, SPRING } from "@/components/ModeSwitch";
+import { AnswerMetrics } from "@/components/AnswerMetrics";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -25,16 +33,24 @@ import {
 import { PromptInput } from "@/components/ui/ai-chat-input";
 import { DetailsPanel } from "@/components/DetailsPanel";
 import { AssistantOrb } from "@/components/AssistantOrb";
-import { api, OUTCOME, type AskResponse, type Meta } from "@/lib/api";
+import {
+  api,
+  OUTCOME,
+  type AskResponse,
+  type Meta,
+  type Mode,
+  type CompareResponse,
+} from "@/lib/api";
 import { displayText, registerModelNames } from "@/lib/display";
 import { cn } from "@/lib/utils";
 
 type Msg =
   | { id: number; role: "user"; text: string }
   | { id: number; role: "bot"; data: AskResponse }
-  | { id: number; role: "pending" }
+  | { id: number; role: "comparison"; data: CompareResponse }
+  | { id: number; role: "pending"; mode: Mode }
   | { id: number; role: "error"; text: string };
-const MODES = ["Engine", "Engine vs B1", "Engine vs B0", "Adaptive engine"];
+
 const EFFORTS = ["Low", "Medium", "Max Effort"];
 const BUDGET: Record<string, number> = { Low: 3, Medium: 6, "Max Effort": 10 };
 const STAGES = [
@@ -69,10 +85,31 @@ function AnswerText({
   citations: string[];
   onCite: (id: string) => void;
 }) {
+  const reduce = useReducedMotion();
+  const words = text.split(/(?<=\s)/);
+  const [shown, setShown] = useState(reduce ? words.length : 0);
+  useEffect(() => {
+    if (reduce) {
+      setShown(words.length);
+      return;
+    }
+    setShown(0);
+    const start = performance.now();
+    const timer = setInterval(() => {
+      const n = Math.min(
+        words.length,
+        Math.floor((performance.now() - start) / 15) + 1,
+      );
+      setShown(n);
+      if (n === words.length) clearInterval(timer);
+    }, 15);
+    return () => clearInterval(timer);
+  }, [text, reduce, words.length]);
+  const revealed = words.slice(0, shown).join("");
   const cites = new Set(citations);
   return (
     <p className="whitespace-pre-wrap text-[15px] leading-7">
-      {text.split(/(\[[A-Za-z0-9_.:-]+\])/g).map((part, i) => {
+      {revealed.split(/(\[[A-Za-z0-9_.:-]+\])/g).map((part, i) => {
         const id = part.match(/^\[([A-Za-z0-9_.:-]+)\]$/)?.[1];
         return id && cites.has(id) ? (
           <button
@@ -91,25 +128,37 @@ function AnswerText({
     </p>
   );
 }
-function Pending() {
+function Pending({ mode }: { mode: "engine" | "llm_sql" }) {
+  const [elapsed, setElapsed] = useState(0);
   const [stage, setStage] = useState(0);
   useEffect(() => {
+    const clock = setInterval(() => setElapsed((n) => n + 0.1), 100);
     const timer = setInterval(
       () => setStage((n) => (n + 1) % STAGES.length),
       2400,
     );
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      clearInterval(clock);
+    };
   }, []);
   return (
-    <div className="pending-state" role="status">
+    <div className="pending-state loading-shimmer" role="status">
       <AssistantOrb small />
       <div>
         <span className="text-sm">
-          {STAGES[stage]}
+          {mode === "llm_sql"
+            ? [
+                "Reading database schema",
+                "Planning SQL queries",
+                "Querying the database",
+                "Writing the answer",
+              ][stage % 4]
+            : STAGES[stage]}
           <span className="loading-dots">…</span>
         </span>
         <p className="mt-1 text-xs text-muted-foreground">
-          Making the connections that matter.
+          {MODE_LABELS[mode]} · {elapsed.toFixed(1)}s elapsed
         </p>
       </div>
     </div>
@@ -117,6 +166,25 @@ function Pending() {
 }
 
 export default function App() {
+  const [draft, setDraft] = useState("");
+  const [mode, setMode] = useState<Mode>(() => {
+    try {
+      const value = localStorage.getItem("cse.mode");
+      if (value === "engine" || value === "llm_sql" || value === "compare")
+        return value;
+    } catch {
+      /* storage unavailable */
+    }
+    return "engine";
+  });
+  function changeMode(value: Mode) {
+    setMode(value);
+    try {
+      localStorage.setItem("cse.mode", value);
+    } catch {
+      /* storage unavailable */
+    }
+  }
   const [meta, setMeta] = useState<Meta | null>(null);
   const [metaError, setMetaError] = useState(false);
   const [serviceDisabled, setServiceDisabled] = useState<boolean | null>(null);
@@ -193,7 +261,7 @@ export default function App() {
     setFocus(null);
     setFeedbackError(null);
   }
-  async function ask(question: string, mode = "Engine", effort = "Medium") {
+  async function ask(question: string, effort = "Medium") {
     const q = question.trim();
     if (!q || busyRef.current) return;
     busyRef.current = true;
@@ -203,31 +271,30 @@ export default function App() {
     setMessages((m) => [
       ...m,
       { id: userId, role: "user", text: q },
-      { id: pendingId, role: "pending" },
+      { id: pendingId, role: "pending", mode },
     ]);
     try {
       const data = await api.ask({
         question: q,
         budget: BUDGET[effort] ?? 6,
-        compare:
-          mode === "Engine vs B1"
-            ? ["B1"]
-            : mode === "Engine vs B0"
-              ? ["B0"]
-              : [],
-        adaptive: mode === "Adaptive engine",
+        mode,
       });
       setMessages((m) =>
         m.map((x) =>
-          x.id === pendingId ? { id: x.id, role: "bot", data } : x,
+          x.id === pendingId
+            ? "engine" in data
+              ? { id: x.id, role: "comparison", data }
+              : { id: x.id, role: "bot", data }
+            : x,
         ),
       );
-      setSelected(data);
+      const primary = "engine" in data ? data.engine : data;
+      setSelected(primary);
       setFocus(null);
       setMetaError(false);
-      setServiceDisabled(data.jev_disabled);
+      setServiceDisabled(primary.jev_disabled);
       setMeta((prev) =>
-        prev ? { ...prev, jev_disabled: data.jev_disabled } : prev,
+        prev ? { ...prev, jev_disabled: primary.jev_disabled } : prev,
       );
     } catch (error) {
       if (error instanceof TypeError) setMetaError(true);
@@ -263,6 +330,94 @@ export default function App() {
     setInspection((n) => n + 1);
     setPanelOpen(true);
   }
+  function renderAnswer(data: AskResponse, key: string | number) {
+    const result = data.result,
+      voted = votes[result.trace_id];
+    return (
+      <motion.article
+        layout
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={SPRING}
+        key={key}
+        className="answer-message"
+      >
+        <div className="answer-byline">
+          <span className="answer-logo">
+            <Layers size={14} />
+          </span>
+          <span>{MODE_LABELS[data.mode]}</span>
+          <span className={cn("outcome-badge", OUTCOME[result.action].tone)}>
+            {result.action === "answered" ? (
+              <Check size={11} />
+            ) : (
+              <CircleHelp size={11} />
+            )}
+            {OUTCOME[result.action].label}
+          </span>
+        </div>
+        <AnswerText
+          text={result.answer}
+          citations={result.citations}
+          onCite={(id) => inspect(data, id)}
+        />
+        {result.explanation && (
+          <p className="answer-explanation">
+            <ShieldCheck size={14} />
+            <span>{displayText(result.explanation)}</span>
+          </p>
+        )}
+        <AnswerMetrics data={data} />
+        {data.gold && (
+          <p className="gold-marker" role="status">
+            {(data.gold.expected_action === result.action ||
+              (data.gold.expected_action === "answered" &&
+                result.action === "answered_with_conflict")) &&
+            data.gold.correct_citations
+              ? "Matches expected answer"
+              : "Differs from expected"}
+            <span>Expected: {displayText(data.gold.answer)}</span>
+            <small>Based on outcome and exact gold citations.</small>
+          </p>
+        )}
+        <div className="answer-actions">
+          <button onClick={() => inspect(data)} className="details-button">
+            <PanelRight size={13} />
+            Explore details
+            <ChevronRight size={12} />
+          </button>
+          <div className="flex items-center gap-1">
+            <button
+              aria-label="Helpful"
+              aria-pressed={voted === true}
+              className={cn("icon-button", voted === true && "selected")}
+              onClick={() => vote(data, true)}
+            >
+              <ThumbsUp size={14} />
+            </button>
+            <button
+              aria-label="Not helpful"
+              aria-pressed={voted === false}
+              className={cn("icon-button", voted === false && "selected")}
+              onClick={() => vote(data, false)}
+            >
+              <ThumbsDown size={14} />
+            </button>
+          </div>
+          {voted !== undefined && (
+            <span className="feedback-note" role="status">
+              Feedback saved
+            </span>
+          )}
+          {feedbackError === result.trace_id && (
+            <span className="feedback-note text-bad" role="status">
+              Couldn’t save feedback. Try again.
+            </span>
+          )}
+        </div>
+      </motion.article>
+    );
+  }
   const empty = messages.length === 0;
   const limited = metaError || serviceDisabled;
   const status = limited
@@ -273,7 +428,7 @@ export default function App() {
   const prompt = (
     <PromptInput
       className="engine-prompt"
-      onSubmit={(value, mode) => ask(value, mode.model, mode.effort)}
+      onSubmit={(value, options) => ask(value, options.effort)}
       placeholder={
         busy
           ? "Finding the right context…"
@@ -281,430 +436,394 @@ export default function App() {
             ? "Ask your team’s knowledge…"
             : "Ask a follow-up question…"
       }
-      models={MODES}
+      models={[MODE_LABELS[mode]]}
       efforts={EFFORTS}
       allowAttachments={false}
       collapsedWidth={640}
       expandedWidth={640}
-      disabled={busy}
+      disabled={false}
+      submitDisabled={busy}
+      value={draft}
+      onChange={setDraft}
     />
   );
 
   return (
-    <div className="app-layout">
-      <a href="#main-content" className="skip-link">
-        Skip to content
-      </a>
-      <nav className="nav-rail" aria-label="Workspace navigation">
-        <a
-          href="#"
-          onClick={(e) => {
-            e.preventDefault();
-            newChat();
-          }}
-          aria-label="Context Engine home"
-          className="brand-mark"
-        >
-          <Layers size={22} strokeWidth={1.6} />
+    <MotionConfig reducedMotion="user">
+      <div className="app-layout">
+        <a href="#main-content" className="skip-link">
+          Skip to content
         </a>
-        <div className="rail-actions">
-          <button
-            className="rail-button active"
-            title="Assistant"
-            aria-label="Assistant"
-            onClick={() => {
-              sourceDialog.current?.close();
-              setSourcesOpen(false);
+        <nav className="nav-rail" aria-label="Workspace navigation">
+          <a
+            href="#"
+            onClick={(e) => {
+              e.preventDefault();
+              newChat();
             }}
+            aria-label="Context Engine home"
+            className="brand-mark"
           >
-            <Sparkles size={19} />
-          </button>
-          <button
-            className="rail-button"
-            title="New chat"
-            aria-label="New chat"
-            disabled={busy}
-            onClick={newChat}
-          >
-            <SquarePen size={19} />
-          </button>
-          <button
-            className="rail-button"
-            title="Knowledge sources"
-            aria-label="Knowledge sources"
-            onClick={() => setSourcesOpen(true)}
-          >
-            <BookOpen size={19} />
-          </button>
-        </div>
-        <button
-          className="rail-button mt-auto"
-          aria-label="Toggle theme"
-          title="Toggle theme"
-          onClick={toggleTheme}
-        >
-          {dark ? <Sun size={18} /> : <Moon size={18} />}
-        </button>
-        <div className="workspace-avatar" title="Team workspace">
-          CE
-        </div>
-      </nav>
-      <div className="workspace-frame">
-        <div className="chat-workspace">
-          <header className="app-header">
-            <div className="header-brand">
-              <span className="mobile-brand">
-                <Layers size={19} />
-              </span>
-              <span>Context Engine</span>
-              <ChevronRight size={13} className="breadcrumb-arrow" />
-              <span className="header-section">Assistant</span>
-            </div>
-            <div className="header-actions">
-              <span
-                className={cn("service-status", limited && "limited")}
-                role="status"
-              >
-                <span />
-                {status}
-              </span>
-              <span className="header-divider" />
-              <button
-                className="icon-button"
-                onClick={newChat}
-                disabled={busy}
-                aria-label="Start new chat"
-                title="New chat"
-              >
-                <Plus size={18} />
-              </button>
-              <button
-                className="icon-button mobile-theme"
-                onClick={toggleTheme}
-                aria-label="Toggle theme"
-              >
-                {dark ? <Sun size={17} /> : <Moon size={17} />}
-              </button>
-              <button
-                className={cn("icon-button", panelOpen && "selected")}
-                onClick={() => setPanelOpen((o) => !o)}
-                disabled={!selected}
-                aria-label="Toggle details panel"
-                title="Answer details"
-              >
-                <PanelRight size={17} />
-              </button>
-            </div>
-          </header>
-          {empty ? (
-            <main id="main-content" className="welcome-view">
-              <div className="welcome-content">
-                <div className="eyebrow">
-                  <span /> YOUR KNOWLEDGE, CONNECTED
-                </div>
-                <AssistantOrb />
-                <h1>
-                  A little context.
-                  <br />
-                  <span>A clearer answer.</span>
-                </h1>
-                <p className="hero-subtitle">
-                  Bring your questions. We’ll connect the dots.
-                </p>
-                <div className="welcome-composer">
-                  {prompt}
-                  <div className="input-hint">
-                    <ShieldCheck size={12} />
-                    <span>
-                      Grounded in your sources. Clear about uncertainty.
-                    </span>
-                  </div>
-                </div>
-                <section className="suggestions" aria-label="Example questions">
-                  <div className="suggestion-heading">
-                    <span>Start with a little curiosity</span>
-                    <ArrowDown size={12} />
-                  </div>
-                  <div className="suggestion-grid">
-                    {meta?.examples.map((example, i) => {
-                      const Icon = EXAMPLE_ICONS[i % EXAMPLE_ICONS.length];
-                      return (
-                        <button
-                          key={example.title}
-                          className="suggestion-card"
-                          title={example.question}
-                          onClick={() => ask(example.question)}
-                        >
-                          <span className="suggestion-icon">
-                            <Icon size={15} strokeWidth={1.6} />
-                          </span>
-                          <span className="suggestion-copy">
-                            <span>{displayText(example.title)}</span>
-                            <span>{displayText(example.question)}</span>
-                          </span>
-                          <ArrowUpRight
-                            className="suggestion-arrow"
-                            size={13}
-                          />
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {metaError && (
-                    <p
-                      className="text-xs text-muted-foreground mt-4"
-                      role="status"
-                    >
-                      Knowledge sources unavailable. You can retry by
-                      refreshing.
-                    </p>
-                  )}
-                </section>
-              </div>
-              <footer className="welcome-footer">
-                <span className="footer-label">
-                  A single place for your team’s knowledge
-                </span>
-                <button
-                  className="source-strip"
-                  onClick={() => setSourcesOpen(true)}
-                  aria-label="View connected knowledge sources"
-                >
-                  {(
-                    meta?.sources ?? [
-                      { name: "docs", description: "Documents" },
-                      {
-                        name: "conversations",
-                        description: "Team conversations",
-                      },
-                      { name: "tickets", description: "Issue tracker" },
-                    ]
-                  ).map((source, i) => {
-                    const Icon = SOURCE_ICONS[i % 3];
-                    return (
-                      <span
-                        key={source.name}
-                        title={displayText(source.description)}
-                      >
-                        <Icon size={13} />
-                        {SOURCE_LABELS[source.name] ?? displayText(source.name)}
-                        <span
-                          className={cn("source-dot", !meta && "disconnected")}
-                        />
-                      </span>
-                    );
-                  })}
-                </button>
-              </footer>
-            </main>
-          ) : (
-            <>
-              <main id="main-content" className="conversation scroll-thin">
-                <div className="conversation-column">
-                  <div className="conversation-start">
-                    <span />
-                    New conversation
-                    <span />
-                  </div>
-                  {messages.map((message) => {
-                    if (message.role === "user")
-                      return (
-                        <div key={message.id} className="user-message">
-                          <div>{displayText(message.text)}</div>
-                        </div>
-                      );
-                    if (message.role === "pending")
-                      return <Pending key={message.id} />;
-                    if (message.role === "error")
-                      return (
-                        <div
-                          key={message.id}
-                          className="inline-error"
-                          role="status"
-                        >
-                          <CircleHelp size={16} />
-                          <p>{message.text}</p>
-                        </div>
-                      );
-                    const data = message.data,
-                      result = data.result,
-                      voted = votes[result.trace_id];
-                    return (
-                      <article key={message.id} className="answer-message">
-                        <div className="answer-byline">
-                          <span className="answer-logo">
-                            <Layers size={14} />
-                          </span>
-                          <span>Context Engine</span>
-                          <span
-                            className={cn(
-                              "outcome-badge",
-                              OUTCOME[result.action].tone,
-                            )}
-                          >
-                            {result.action === "answered" ? (
-                              <Check size={11} />
-                            ) : (
-                              <CircleHelp size={11} />
-                            )}
-                            {OUTCOME[result.action].label}
-                          </span>
-                        </div>
-                        <AnswerText
-                          text={result.answer}
-                          citations={result.citations}
-                          onCite={(id) => inspect(data, id)}
-                        />
-                        {result.explanation && (
-                          <p className="answer-explanation">
-                            <ShieldCheck size={14} />
-                            <span>{displayText(result.explanation)}</span>
-                          </p>
-                        )}
-                        <div className="answer-metrics">
-                          <span>
-                            {result.calls_used}/{result.budget} retrievals
-                          </span>
-                          <span>{result.latency_s.toFixed(1)}s</span>
-                          <span>${result.cost_usd.toFixed(5)}</span>
-                          {data.comparisons.map((c) => (
-                            <span key={c.system}>
-                              {c.system}: {OUTCOME[c.result.action].label}
-                            </span>
-                          ))}
-                        </div>
-                        <div className="answer-actions">
-                          <button
-                            onClick={() => inspect(data)}
-                            className="details-button"
-                          >
-                            <PanelRight size={13} />
-                            Explore details
-                            <ChevronRight size={12} />
-                          </button>
-                          <div className="flex items-center gap-1">
-                            <button
-                              aria-label="Helpful"
-                              aria-pressed={voted === true}
-                              className={cn(
-                                "icon-button",
-                                voted === true && "selected",
-                              )}
-                              onClick={() => vote(data, true)}
-                            >
-                              <ThumbsUp size={14} />
-                            </button>
-                            <button
-                              aria-label="Not helpful"
-                              aria-pressed={voted === false}
-                              className={cn(
-                                "icon-button",
-                                voted === false && "selected",
-                              )}
-                              onClick={() => vote(data, false)}
-                            >
-                              <ThumbsDown size={14} />
-                            </button>
-                          </div>
-                          {voted !== undefined && (
-                            <span className="feedback-note" role="status">
-                              Feedback saved
-                            </span>
-                          )}
-                          {feedbackError === result.trace_id && (
-                            <span
-                              className="feedback-note text-bad"
-                              role="status"
-                            >
-                              Couldn’t save feedback. Try again.
-                            </span>
-                          )}
-                        </div>
-                      </article>
-                    );
-                  })}
-                  <div ref={bottom} />
-                </div>
-              </main>
-              <div className="pinned-composer">
-                {prompt}
-                <p>
-                  Answers follow the evidence. Explore details to see the full
-                  picture.
-                </p>
-              </div>
-            </>
-          )}
-        </div>
-        {panelOpen && (
-          <>
-            <div
-              className="panel-backdrop"
-              onClick={() => setPanelOpen(false)}
-            />
-            <div className="details-container">
-              <DetailsPanel
-                key={`${selected?.result.trace_id}-${inspection}`}
-                data={selected}
-                focus={focus}
-                onClose={() => setPanelOpen(false)}
-              />
-            </div>
-          </>
-        )}
-      </div>
-      <dialog
-        ref={sourceDialog}
-        className="sources-dialog"
-        onCancel={() => setSourcesOpen(false)}
-        onClose={() => setSourcesOpen(false)}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) setSourcesOpen(false);
-        }}
-        aria-labelledby="sources-title"
-      >
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="eyebrow mb-2">YOUR WORKSPACE</p>
-            <h2
-              id="sources-title"
-              className="text-xl font-medium tracking-tight"
+            <Layers size={22} strokeWidth={1.6} />
+          </a>
+          <div className="rail-actions">
+            <button
+              className="rail-button active"
+              title="Assistant"
+              aria-label="Assistant"
+              onClick={() => {
+                sourceDialog.current?.close();
+                setSourcesOpen(false);
+              }}
             >
-              Connected knowledge
-            </h2>
+              <Sparkles size={19} />
+            </button>
+            <button
+              className="rail-button"
+              title="New chat"
+              aria-label="New chat"
+              disabled={busy}
+              onClick={newChat}
+            >
+              <SquarePen size={19} />
+            </button>
+            <button
+              className="rail-button"
+              title="Knowledge sources"
+              aria-label="Knowledge sources"
+              onClick={() => setSourcesOpen(true)}
+            >
+              <BookOpen size={19} />
+            </button>
           </div>
           <button
-            className="icon-button"
-            aria-label="Close sources"
-            onClick={() => setSourcesOpen(false)}
+            className="rail-button mt-auto"
+            aria-label="Toggle theme"
+            title="Toggle theme"
+            onClick={toggleTheme}
           >
-            <X size={18} />
+            {dark ? <Sun size={18} /> : <Moon size={18} />}
           </button>
-        </div>
-        <p className="mt-3 mb-6 text-sm text-muted-foreground">
-          The right context starts with the right sources.
-        </p>
-        {meta?.sources.map((source, i) => {
-          const Icon = SOURCE_ICONS[i % 3];
-          return (
-            <div className="source-card" key={source.name}>
-              <Icon size={18} />
-              <div>
-                <h3>
-                  {SOURCE_LABELS[source.name] ?? displayText(source.name)}
-                </h3>
-                <p>{displayText(source.description)}</p>
+          <div className="workspace-avatar" title="Team workspace">
+            CE
+          </div>
+        </nav>
+        <div className="workspace-frame">
+          <div className="chat-workspace">
+            <header className="app-header">
+              <div className="header-brand">
+                <span className="mobile-brand">
+                  <Layers size={19} />
+                </span>
+                <span>Context Engine</span>
+                <ChevronRight size={13} className="breadcrumb-arrow" />
+                <span className="header-section">Assistant</span>
               </div>
-              <Check size={14} className="text-ok shrink-0" />
+              <ModeSwitch mode={mode} onChange={changeMode} />
+              <div className="header-actions">
+                <span
+                  className={cn("service-status", limited && "limited")}
+                  role="status"
+                >
+                  <span />
+                  {status}
+                </span>
+                <span className="header-divider" />
+                <button
+                  className="icon-button"
+                  onClick={newChat}
+                  disabled={busy}
+                  aria-label="Start new chat"
+                  title="New chat"
+                >
+                  <Plus size={18} />
+                </button>
+                <button
+                  className="icon-button mobile-theme"
+                  onClick={toggleTheme}
+                  aria-label="Toggle theme"
+                >
+                  {dark ? <Sun size={17} /> : <Moon size={17} />}
+                </button>
+                <button
+                  className={cn("icon-button", panelOpen && "selected")}
+                  onClick={() => setPanelOpen((o) => !o)}
+                  disabled={!selected}
+                  aria-label="Toggle details panel"
+                  title="Answer details"
+                >
+                  <PanelRight size={17} />
+                </button>
+              </div>
+            </header>
+            {empty ? (
+              <main id="main-content" className="welcome-view">
+                <div className="welcome-content">
+                  <div className="eyebrow">
+                    <span /> YOUR KNOWLEDGE, CONNECTED
+                  </div>
+                  <AssistantOrb />
+                  <h1>
+                    A little context.
+                    <br />
+                    <span>A clearer answer.</span>
+                  </h1>
+                  <p className="hero-subtitle">
+                    Bring your questions. We’ll connect the dots.
+                  </p>
+                  <div className="welcome-composer">
+                    {prompt}
+                    <div className="input-hint">
+                      <ShieldCheck size={12} />
+                      <span>
+                        Grounded in your sources. Clear about uncertainty.
+                      </span>
+                    </div>
+                  </div>
+                  <section
+                    className="suggestions"
+                    aria-label="Example questions"
+                  >
+                    <div className="suggestion-heading">
+                      <span>Start with a little curiosity</span>
+                      <ArrowDown size={12} />
+                    </div>
+                    <div className="suggestion-grid">
+                      {meta?.examples.map((example, i) => {
+                        const Icon = EXAMPLE_ICONS[i % EXAMPLE_ICONS.length];
+                        return (
+                          <button
+                            key={example.title}
+                            className="suggestion-card"
+                            title={example.question}
+                            onClick={() => ask(example.question)}
+                          >
+                            <span className="suggestion-icon">
+                              <Icon size={15} strokeWidth={1.6} />
+                            </span>
+                            <span className="suggestion-copy">
+                              <span>{displayText(example.title)}</span>
+                              <span>{displayText(example.question)}</span>
+                            </span>
+                            <ArrowUpRight
+                              className="suggestion-arrow"
+                              size={13}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {metaError && (
+                      <p
+                        className="text-xs text-muted-foreground mt-4"
+                        role="status"
+                      >
+                        Knowledge sources unavailable. You can retry by
+                        refreshing.
+                      </p>
+                    )}
+                  </section>
+                </div>
+                <footer className="welcome-footer">
+                  <span className="footer-label">
+                    A single place for your team’s knowledge
+                  </span>
+                  <button
+                    className="source-strip"
+                    onClick={() => setSourcesOpen(true)}
+                    aria-label="View connected knowledge sources"
+                  >
+                    {(
+                      meta?.sources ?? [
+                        { name: "docs", description: "Documents" },
+                        {
+                          name: "conversations",
+                          description: "Team conversations",
+                        },
+                        { name: "tickets", description: "Issue tracker" },
+                      ]
+                    ).map((source, i) => {
+                      const Icon = SOURCE_ICONS[i % 3];
+                      return (
+                        <span
+                          key={source.name}
+                          title={displayText(source.description)}
+                        >
+                          <Icon size={13} />
+                          {SOURCE_LABELS[source.name] ??
+                            displayText(source.name)}
+                          <span
+                            className={cn(
+                              "source-dot",
+                              !meta && "disconnected",
+                            )}
+                          />
+                        </span>
+                      );
+                    })}
+                  </button>
+                </footer>
+              </main>
+            ) : (
+              <>
+                <main id="main-content" className="conversation scroll-thin">
+                  <div
+                    className={cn(
+                      "conversation-column",
+                      messages.some(
+                        (m) =>
+                          m.role === "comparison" ||
+                          (m.role === "pending" && m.mode === "compare"),
+                      ) && "has-compare",
+                    )}
+                  >
+                    <div className="conversation-start">
+                      <span />
+                      New conversation
+                      <span />
+                    </div>
+                    {messages.map((message) => {
+                      if (message.role === "user")
+                        return (
+                          <div key={message.id} className="user-message">
+                            <div>{displayText(message.text)}</div>
+                          </div>
+                        );
+                      if (message.role === "pending")
+                        return message.mode === "compare" ? (
+                          <motion.div
+                            layout
+                            className="compare-grid"
+                            key={message.id}
+                          >
+                            <Pending mode="llm_sql" />
+                            <Pending mode="engine" />
+                          </motion.div>
+                        ) : (
+                          <Pending key={message.id} mode={message.mode} />
+                        );
+                      if (message.role === "error")
+                        return (
+                          <div
+                            key={message.id}
+                            className="inline-error"
+                            role="status"
+                          >
+                            <CircleHelp size={16} />
+                            <p>{message.text}</p>
+                          </div>
+                        );
+                      if (message.role === "comparison")
+                        return (
+                          <motion.div
+                            layout
+                            transition={SPRING}
+                            className="compare-grid"
+                            key={message.id}
+                          >
+                            {renderAnswer(
+                              message.data.llm_sql,
+                              `${message.id}-sql`,
+                            )}
+                            {renderAnswer(
+                              message.data.engine,
+                              `${message.id}-engine`,
+                            )}
+                          </motion.div>
+                        );
+                      return renderAnswer(message.data, message.id);
+                    })}
+                    <div ref={bottom} />
+                  </div>
+                </main>
+                <div className="pinned-composer">
+                  {prompt}
+                  <p>
+                    Answers follow the evidence. Explore details to see the full
+                    picture.
+                  </p>
+                </div>
+              </>
+            )}
+          </div>
+          <AnimatePresence>
+            {panelOpen && (
+              <>
+                <div
+                  className="panel-backdrop"
+                  onClick={() => setPanelOpen(false)}
+                />
+                <motion.div
+                  className="details-container"
+                  initial={{ opacity: 0, x: 24 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: 24 }}
+                  transition={SPRING}
+                >
+                  <DetailsPanel
+                    key={`${selected?.result.trace_id}-${inspection}`}
+                    data={selected}
+                    focus={focus}
+                    onClose={() => setPanelOpen(false)}
+                  />
+                </motion.div>
+              </>
+            )}
+          </AnimatePresence>
+        </div>
+        <dialog
+          ref={sourceDialog}
+          className="sources-dialog"
+          onCancel={() => setSourcesOpen(false)}
+          onClose={() => setSourcesOpen(false)}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSourcesOpen(false);
+          }}
+          aria-labelledby="sources-title"
+        >
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="eyebrow mb-2">YOUR WORKSPACE</p>
+              <h2
+                id="sources-title"
+                className="text-xl font-medium tracking-tight"
+              >
+                Connected knowledge
+              </h2>
             </div>
-          );
-        })}
-        {!meta && (
-          <p className="text-sm text-muted-foreground">
-            Sources are unavailable. Refresh to reconnect.
+            <button
+              className="icon-button"
+              aria-label="Close sources"
+              onClick={() => setSourcesOpen(false)}
+            >
+              <X size={18} />
+            </button>
+          </div>
+          <p className="mt-3 mb-6 text-sm text-muted-foreground">
+            The right context starts with the right sources.
           </p>
-        )}
-      </dialog>
-    </div>
+          {meta?.sources.map((source, i) => {
+            const Icon = SOURCE_ICONS[i % 3];
+            return (
+              <div className="source-card" key={source.name}>
+                <Icon size={18} />
+                <div>
+                  <h3>
+                    {SOURCE_LABELS[source.name] ?? displayText(source.name)}
+                  </h3>
+                  <p>{displayText(source.description)}</p>
+                </div>
+                <Check size={14} className="text-ok shrink-0" />
+              </div>
+            );
+          })}
+          {!meta && (
+            <p className="text-sm text-muted-foreground">
+              Sources are unavailable. Refresh to reconnect.
+            </p>
+          )}
+        </dialog>
+      </div>
+    </MotionConfig>
   );
 }

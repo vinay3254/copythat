@@ -8,14 +8,22 @@
 
 import * as React from "react";
 import { useRef, useState, useEffect, useCallback } from "react";
-import { Compass, GitCompare, Layers, Sparkles, TrendingUp } from "lucide-react";
+import {
+  Compass,
+  GitCompare,
+  Layers,
+  Sparkles,
+  TrendingUp,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // ----------------------------------------------------------------------
 // Transition Physics
 // ----------------------------------------------------------------------
-const SPRING_TRANSITION = "max-width 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), height 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)";
-const SMOOTH_HEIGHT_TRANSITION = "max-width 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), height 0.15s ease-out";
+const SPRING_TRANSITION =
+  "max-width 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275), height 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275)";
+const SMOOTH_HEIGHT_TRANSITION =
+  "max-width 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275), height 0.15s ease-out";
 
 // ----------------------------------------------------------------------
 // Types
@@ -60,7 +68,13 @@ function MorphingText({ text }: { text: string }) {
   );
 }
 
-function ModelIcon({ model, className }: { model: string; className?: string }) {
+function ModelIcon({
+  model,
+  className,
+}: {
+  model: string;
+  className?: string;
+}) {
   const icons: Record<string, React.ComponentType<{ className?: string }>> = {
     Engine: Compass,
     "Engine vs B1": GitCompare,
@@ -73,24 +87,61 @@ function ModelIcon({ model, className }: { model: string; className?: string }) 
 
 function ArrowUpIcon() {
   return (
-    <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-      <path d="M7 12V2M7 2L2.5 6.5M7 2L11.5 6.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 14 14"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M7 12V2M7 2L2.5 6.5M7 2L11.5 6.5"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
 
 function MicIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-      <rect x="5" y="1" width="4" height="7" rx="2" stroke="currentColor" strokeWidth="1.5" />
-      <path d="M2.75 6.5V7a4.25 4.25 0 0 0 8.5 0v-.5M7 11.25V13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    <svg
+      width="13"
+      height="13"
+      viewBox="0 0 14 14"
+      fill="none"
+      aria-hidden="true"
+    >
+      <rect
+        x="5"
+        y="1"
+        width="4"
+        height="7"
+        rx="2"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M2.75 6.5V7a4.25 4.25 0 0 0 8.5 0v-.5M7 11.25V13"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
 
 function StopIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      fill="none"
+      aria-hidden="true"
+    >
       <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" fill="currentColor" />
     </svg>
   );
@@ -98,16 +149,38 @@ function StopIcon() {
 
 function PlusIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-      <path d="M7 2.5V11.5M2.5 7H11.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M7 2.5V11.5M2.5 7H11.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
 
 function CloseIcon() {
   return (
-    <svg width="9" height="9" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-      <path d="M2.5 2.5L11.5 11.5M11.5 2.5L2.5 11.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    <svg
+      width="9"
+      height="9"
+      viewBox="0 0 14 14"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M2.5 2.5L11.5 11.5M11.5 2.5L2.5 11.5"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -117,10 +190,43 @@ function DynamicBarsIcon({ level }: { level: string }) {
   const isHigh = level === "Max Effort";
 
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-      <rect x="1.5" y="8" width="2.5" height="4.5" rx="1" fill="currentColor" className="transition-opacity duration-300" opacity={1} />
-      <rect x="5.75" y="5" width="2.5" height="7.5" rx="1" fill="currentColor" className="transition-opacity duration-300" opacity={isMediumOrHigh ? 1 : 0.3} />
-      <rect x="10" y="2" width="2.5" height="10.5" rx="1" fill="currentColor" className="transition-opacity duration-300" opacity={isHigh ? 1 : 0.3} />
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      fill="none"
+      aria-hidden="true"
+    >
+      <rect
+        x="1.5"
+        y="8"
+        width="2.5"
+        height="4.5"
+        rx="1"
+        fill="currentColor"
+        className="transition-opacity duration-300"
+        opacity={1}
+      />
+      <rect
+        x="5.75"
+        y="5"
+        width="2.5"
+        height="7.5"
+        rx="1"
+        fill="currentColor"
+        className="transition-opacity duration-300"
+        opacity={isMediumOrHigh ? 1 : 0.3}
+      />
+      <rect
+        x="10"
+        y="2"
+        width="2.5"
+        height="10.5"
+        rx="1"
+        fill="currentColor"
+        className="transition-opacity duration-300"
+        opacity={isHigh ? 1 : 0.3}
+      />
     </svg>
   );
 }
@@ -160,23 +266,45 @@ function AttachmentThumb({
           onOpen(attachment, btnRef.current.getBoundingClientRect());
         }
       }}
-      style={{ animationDelay: `${index * 35}ms`, animationFillMode: "backwards" }}
+      style={{
+        animationDelay: `${index * 35}ms`,
+        animationFillMode: "backwards",
+      }}
       className={cn(
         "group relative size-12 shrink-0 overflow-hidden rounded-xl border border-border bg-muted outline-none",
         "transition-transform duration-200 ease-[cubic-bezier(0.175,0.885,0.32,1.275)] hover:scale-[1.04] active:scale-[0.96]",
-        "animate-in fade-in slide-in-from-top-3 zoom-in-90 duration-400"
+        "animate-in fade-in slide-in-from-top-3 zoom-in-90 duration-400",
       )}
       aria-label={`Open preview of ${attachment.name}`}
     >
-      <img src={attachment.url} alt={attachment.name} className="size-full object-cover" draggable={false} />
-      <span className={cn("absolute inset-0 flex items-start justify-end bg-black/0 transition-colors duration-200", isHovered && "bg-black/25")}>
+      <img
+        src={attachment.url}
+        alt={attachment.name}
+        className="size-full object-cover"
+        draggable={false}
+      />
+      <span
+        className={cn(
+          "absolute inset-0 flex items-start justify-end bg-black/0 transition-colors duration-200",
+          isHovered && "bg-black/25",
+        )}
+      >
         <span
-          role="button" tabIndex={-1}
-          onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
-          onClick={(e) => { e.stopPropagation(); onRemove(attachment.id); }}
+          role="button"
+          tabIndex={-1}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove(attachment.id);
+          }}
           className={cn(
             "m-1 flex size-4 items-center justify-center rounded-full bg-background/90 text-foreground/70 shadow-sm transition-all duration-200 ease-[cubic-bezier(0.175,0.885,0.32,1.275)] hover:bg-background hover:text-foreground hover:scale-110",
-            isHovered ? "opacity-100 scale-100" : "opacity-0 scale-50 pointer-events-none"
+            isHovered
+              ? "opacity-100 scale-100"
+              : "opacity-0 scale-50 pointer-events-none",
           )}
           aria-label={`Remove ${attachment.name}`}
         >
@@ -235,7 +363,9 @@ function AttachmentGalleryModal({
   const handleClose = useCallback(() => setPhase("closing"), []);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") handleClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") handleClose();
+    };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [handleClose]);
@@ -243,41 +373,79 @@ function AttachmentGalleryModal({
   const isOpen = phase === "open";
   const isClosing = phase === "closing";
 
-  const geometry = isOpen && targetRect
+  const geometry =
+    isOpen && targetRect
       ? targetRect
-      : { top: originRect.top, left: originRect.left, width: originRect.width, height: originRect.height, radius: 12 };
+      : {
+          top: originRect.top,
+          left: originRect.left,
+          width: originRect.width,
+          height: originRect.height,
+          radius: 12,
+        };
 
-  const animEasing = isClosing ? "ease-out" : "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
+  const animEasing = isClosing
+    ? "ease-out"
+    : "cubic-bezier(0.175, 0.885, 0.32, 1.275)";
   const animDur = isClosing ? "0.3s" : "0.45s";
   const flipTransition = `top ${animDur} ${animEasing}, left ${animDur} ${animEasing}, width ${animDur} ${animEasing}, height ${animDur} ${animEasing}, border-radius ${animDur} ${animEasing}`;
 
   return (
-    <div className="fixed inset-0 z-[100]" onClick={handleClose} role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-background/70 backdrop-blur-md transition-opacity duration-400" style={{ opacity: isOpen ? 1 : 0 }} />
+    <div
+      className="fixed inset-0 z-[100]"
+      onClick={handleClose}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        className="absolute inset-0 bg-background/70 backdrop-blur-md transition-opacity duration-400"
+        style={{ opacity: isOpen ? 1 : 0 }}
+      />
       <div
         style={{
           position: "fixed",
-          top: geometry.top, left: geometry.left, width: geometry.width, height: geometry.height,
-          borderRadius: geometry.radius, transition: flipTransition, overflow: "hidden",
-          boxShadow: isOpen ? "0 24px 60px -12px rgb(0 0 0 / 0.35)" : "0 0px 0px 0px rgb(0 0 0 / 0)",
+          top: geometry.top,
+          left: geometry.left,
+          width: geometry.width,
+          height: geometry.height,
+          borderRadius: geometry.radius,
+          transition: flipTransition,
+          overflow: "hidden",
+          boxShadow: isOpen
+            ? "0 24px 60px -12px rgb(0 0 0 / 0.35)"
+            : "0 0px 0px 0px rgb(0 0 0 / 0)",
         }}
         className="bg-muted"
-        onTransitionEnd={() => { if (phase === "closing") onClose(); }}
+        onTransitionEnd={() => {
+          if (phase === "closing") onClose();
+        }}
         onClick={(e) => e.stopPropagation()}
       >
-        <img ref={imgRef} src={attachment.url} alt={attachment.name} className="size-full object-cover" draggable={false} />
+        <img
+          ref={imgRef}
+          src={attachment.url}
+          alt={attachment.name}
+          className="size-full object-cover"
+          draggable={false}
+        />
       </div>
 
       <button
-        type="button" onClick={handleClose}
-        style={{ opacity: isOpen ? 1 : 0, transform: isOpen ? "scale(1)" : "scale(0.7)" }}
+        type="button"
+        onClick={handleClose}
+        style={{
+          opacity: isOpen ? 1 : 0,
+          transform: isOpen ? "scale(1)" : "scale(0.7)",
+        }}
         className={cn(
           "fixed right-4 top-4 flex size-9 items-center justify-center rounded-full bg-card/90 text-foreground/70 shadow-md backdrop-blur-sm",
           "transition-all duration-300 ease-[cubic-bezier(0.175,0.885,0.32,1.275)] hover:bg-card hover:text-foreground",
-          !isOpen && "pointer-events-none"
+          !isOpen && "pointer-events-none",
         )}
       >
-        <span className="scale-150"><CloseIcon /></span>
+        <span className="scale-150">
+          <CloseIcon />
+        </span>
       </button>
     </div>
   );
@@ -290,7 +458,7 @@ function AttachmentGalleryModal({
 export interface PromptInputProps {
   onSubmit?: (
     value: string,
-    meta: { model: string; effort: string; attachments: File[] }
+    meta: { model: string; effort: string; attachments: File[] },
   ) => void;
   placeholder?: string;
   className?: string;
@@ -306,6 +474,7 @@ export interface PromptInputProps {
   initialModel?: string;
   initialEffort?: number;
   disabled?: boolean;
+  submitDisabled?: boolean;
 }
 
 export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
@@ -326,23 +495,35 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
       initialModel,
       initialEffort = 1,
       disabled = false,
+      submitDisabled = false,
     },
-    ref
+    ref,
   ) => {
     const [expanded, setExpanded] = useState(false);
     const [isSmoothResize, setIsSmoothResize] = useState(false);
     const [localValue, setLocalValue] = useState(defaultValue);
-    const [selectedModel, setSelectedModel] = useState(initialModel ?? models[0]);
+    const [selectedModel, setSelectedModel] = useState(
+      initialModel ?? models[0],
+    );
+    const soleModel = models.length === 1 ? models[0] : undefined;
+    useEffect(() => {
+      if (soleModel) setSelectedModel(soleModel);
+    }, [soleModel]);
     const [effortIndex, setEffortIndex] = useState(initialEffort);
     const [isModelSelectOpen, setIsModelSelectOpen] = useState(false);
 
     const [attachments, setAttachments] = useState<Attachment[]>([]);
-    const [activeAttachment, setActiveAttachment] = useState<{ attachment: Attachment; rect: DOMRect } | null>(null);
+    const [activeAttachment, setActiveAttachment] = useState<{
+      attachment: Attachment;
+      rect: DOMRect;
+    } | null>(null);
 
     // Audio/Voice recording states
     const [isRecording, setIsRecording] = useState(false);
     const [audioData, setAudioData] = useState<number[]>(new Array(5).fill(0));
-    const valueRef = useRef(controlledValue !== undefined ? controlledValue : localValue);
+    const valueRef = useRef(
+      controlledValue !== undefined ? controlledValue : localValue,
+    );
 
     // Refs for Web Audio & Speech Recognition cleanup
     const streamRef = useRef<MediaStream | null>(null);
@@ -350,7 +531,11 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
     const rafRef = useRef<number | null>(null);
     const recognitionRef = useRef<any>(null);
 
-    const [hoverStyle, setHoverStyle] = useState({ opacity: 0, transform: "translateY(0px) scale(0.95)", transition: "none" });
+    const [hoverStyle, setHoverStyle] = useState({
+      opacity: 0,
+      transform: "translateY(0px) scale(0.95)",
+      transition: "none",
+    });
     const [containerHeight, setContainerHeight] = useState(116);
     const [textareaHeight, setTextareaHeight] = useState(68);
     const [isScrolling, setIsScrolling] = useState(false);
@@ -377,19 +562,28 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
       if (!el) return;
       const { scrollTop, scrollHeight, clientHeight } = el;
       if (topFadeRef.current) {
-        topFadeRef.current.style.opacity = Math.min(scrollTop / 20, 1).toString();
+        topFadeRef.current.style.opacity = Math.min(
+          scrollTop / 20,
+          1,
+        ).toString();
       }
       if (bottomFadeRef.current) {
         const bottomScroll = scrollHeight - clientHeight - scrollTop;
-        bottomFadeRef.current.style.opacity = Math.min(Math.max(bottomScroll - 16, 0) / 10, 1).toString();
+        bottomFadeRef.current.style.opacity = Math.min(
+          Math.max(bottomScroll - 16, 0) / 10,
+          1,
+        ).toString();
       }
     };
 
-    const handleValueChange = useCallback((val: string) => {
-      setIsSmoothResize(true);
-      if (!isControlled) setLocalValue(val);
-      onChange?.(val);
-    }, [isControlled, onChange]);
+    const handleValueChange = useCallback(
+      (val: string) => {
+        setIsSmoothResize(true);
+        if (!isControlled) setLocalValue(val);
+        onChange?.(val);
+      },
+      [isControlled, onChange],
+    );
 
     const expand = () => {
       setIsSmoothResize(false);
@@ -419,7 +613,9 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
     }, []);
 
     const startRecording = useCallback(async () => {
-      const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      const SpeechRecognition =
+        (window as any).SpeechRecognition ||
+        (window as any).webkitSpeechRecognition;
       let stream: MediaStream | null = null;
       try {
         if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
@@ -442,7 +638,8 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
       streamRef.current = stream;
 
       // Setup Web Audio API for visualizer
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext || (window as any).webkitAudioContext;
       const audioCtx = new AudioCtx();
       audioContextRef.current = audioCtx;
 
@@ -491,7 +688,11 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
           baseline += (baseline ? " " : "") + finalTranscript;
         }
 
-        handleValueChange((baseline + (interimTranscript ? " " + interimTranscript : "")).trim());
+        handleValueChange(
+          (
+            baseline + (interimTranscript ? " " + interimTranscript : "")
+          ).trim(),
+        );
       };
 
       recognition.onerror = () => stopRecording();
@@ -568,16 +769,24 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
     useEffect(() => {
       if (!isModelSelectOpen) return;
       const handleOutsideClick = (e: MouseEvent) => {
-        if (internalContainerRef.current && !internalContainerRef.current.contains(e.target as Node)) {
+        if (
+          internalContainerRef.current &&
+          !internalContainerRef.current.contains(e.target as Node)
+        ) {
           setIsModelSelectOpen(false);
         }
       };
       document.addEventListener("mousedown", handleOutsideClick);
-      return () => document.removeEventListener("mousedown", handleOutsideClick);
+      return () =>
+        document.removeEventListener("mousedown", handleOutsideClick);
     }, [isModelSelectOpen]);
 
     const handleBlur = (e: React.FocusEvent<HTMLDivElement>) => {
-      if (internalContainerRef.current && internalContainerRef.current.contains(e.relatedTarget as Node)) return;
+      if (
+        internalContainerRef.current &&
+        internalContainerRef.current.contains(e.relatedTarget as Node)
+      )
+        return;
       if (value.trim() === "" && !hasAttachments && !isRecording) {
         setIsSmoothResize(false);
         setExpanded(false);
@@ -586,9 +795,18 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
     };
 
     const handleSubmit = () => {
-      if (disabled || (value.trim() === "" && !hasAttachments)) return;
+      if (
+        disabled ||
+        submitDisabled ||
+        (value.trim() === "" && !hasAttachments)
+      )
+        return;
       setIsSmoothResize(false);
-      onSubmit?.(value, { model: selectedModel, effort: efforts[effortIndex], attachments: attachments.map((a) => a.file) });
+      onSubmit?.(value, {
+        model: selectedModel,
+        effort: efforts[effortIndex],
+        attachments: attachments.map((a) => a.file),
+      });
       handleValueChange("");
       attachments.forEach((a) => URL.revokeObjectURL(a.url));
       setAttachments([]);
@@ -606,29 +824,46 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
       fileInputRef.current?.click();
     };
 
-    const handleFilesChosen = async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const files = Array.from(e.target.files ?? []).filter((f) => f.type.startsWith("image/"));
+    const handleFilesChosen = async (
+      e: React.ChangeEvent<HTMLInputElement>,
+    ) => {
+      const files = Array.from(e.target.files ?? []).filter((f) =>
+        f.type.startsWith("image/"),
+      );
       e.target.value = "";
 
       if (files.length === 0) return;
       const room = Math.max(0, maxAttachments - attachments.length);
       const accepted = files.slice(0, room);
 
-      if (!expanded) { setIsSmoothResize(false); setExpanded(true); }
-      else { setIsSmoothResize(true); }
+      if (!expanded) {
+        setIsSmoothResize(false);
+        setExpanded(true);
+      } else {
+        setIsSmoothResize(true);
+      }
 
       for (const file of accepted) {
         const url = URL.createObjectURL(file);
         const img = new Image();
-        img.onload = () => addAttachment(file, url, img.naturalWidth, img.naturalHeight);
+        img.onload = () =>
+          addAttachment(file, url, img.naturalWidth, img.naturalHeight);
         img.onerror = () => addAttachment(file, url, 800, 600);
         img.src = url;
       }
     };
 
-    const addAttachment = (file: File, url: string, width: number, height: number) => {
+    const addAttachment = (
+      file: File,
+      url: string,
+      width: number,
+      height: number,
+    ) => {
       const id = `${file.name}-${file.lastModified}-${Math.random().toString(36).slice(2, 8)}`;
-      setAttachments((prev) => [...prev, { id, file, url, name: file.name, width, height }]);
+      setAttachments((prev) => [
+        ...prev,
+        { id, file, url, name: file.name, width, height },
+      ]);
     };
 
     const removeAttachment = (id: string) => {
@@ -670,7 +905,9 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
           className={cn("relative flex flex-col w-full", className)}
           style={{
             maxWidth: expanded ? expandedWidth : collapsedWidth,
-            transition: isSmoothResize ? "max-width 0.15s ease-out" : "max-width 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)",
+            transition: isSmoothResize
+              ? "max-width 0.15s ease-out"
+              : "max-width 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275)",
           }}
         >
           <input
@@ -691,7 +928,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
               height: hasAttachments && expanded ? 68 : 0,
               transition: isSmoothResize
                 ? "height 0.15s ease-out"
-                : "height 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)",
+                : "height 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275)",
             }}
             className="w-full relative z-0 overflow-hidden"
           >
@@ -702,11 +939,14 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                 left: 20,
                 right: 20,
                 height: 68,
-                transform: hasAttachments && expanded ? "translateY(0)" : "translateY(100%)",
+                transform:
+                  hasAttachments && expanded
+                    ? "translateY(0)"
+                    : "translateY(100%)",
                 opacity: hasAttachments && expanded ? 1 : 0,
                 transition: isSmoothResize
                   ? "transform 0.15s ease-out, opacity 0.15s ease-out"
-                  : "transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s ease-out",
+                  : "transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s ease-out",
               }}
               className="border border-border border-b-0 bg-muted rounded-t-2xl px-2 pt-2 pb-1 flex items-start gap-2 overflow-x-auto prompt-scrollbar"
             >
@@ -716,7 +956,9 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                   attachment={attachment}
                   index={index}
                   onRemove={removeAttachment}
-                  onOpen={(a, rect) => setActiveAttachment({ attachment: a, rect })}
+                  onOpen={(a, rect) =>
+                    setActiveAttachment({ attachment: a, rect })
+                  }
                   registerRef={(id, el) => thumbRefs.current.set(id, el)}
                 />
               ))}
@@ -735,20 +977,26 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
             style={{
               borderRadius: 24,
               height: expanded ? containerHeight : 48,
-              transition: isSmoothResize ? SMOOTH_HEIGHT_TRANSITION : SPRING_TRANSITION,
+              transition: isSmoothResize
+                ? SMOOTH_HEIGHT_TRANSITION
+                : SPRING_TRANSITION,
               overflow: expanded ? "visible" : "hidden",
             }}
             className={cn(
               "relative w-full border border-border bg-card shadow-sm focus-within:border-ring/40 focus-within:ring-1 focus-within:ring-ring/20 hover:border-border/80 z-10",
-              expanded ? "cursor-text" : "cursor-default"
+              expanded ? "cursor-text" : "cursor-default",
             )}
           >
-            <style dangerouslySetInnerHTML={{ __html: `
+            <style
+              dangerouslySetInnerHTML={{
+                __html: `
               .prompt-scrollbar::-webkit-scrollbar { width: 4px; height: 4px; background: transparent; }
               .prompt-scrollbar::-webkit-scrollbar-track { background: transparent; }
               .prompt-scrollbar::-webkit-scrollbar-thumb { background: transparent; border-radius: 4px; }
               .prompt-scrollbar:hover::-webkit-scrollbar-thumb { background: color-mix(in oklch, var(--muted-foreground) 30%, transparent); }
-            `}} />
+            `,
+              }}
+            />
 
             <textarea
               ref={textareaRef}
@@ -760,7 +1008,11 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                   e.preventDefault();
                   handleSubmit();
                 }
-                if (e.key === "Escape" && value.trim() === "" && !hasAttachments) {
+                if (
+                  e.key === "Escape" &&
+                  value.trim() === "" &&
+                  !hasAttachments
+                ) {
                   setIsSmoothResize(false);
                   setExpanded(false);
                   setIsModelSelectOpen(false);
@@ -773,13 +1025,15 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
               style={{
                 transition: isSmoothResize
                   ? "height 0.15s ease-out"
-                  : "opacity 0.3s ease-out, transform 0.3s ease-out, height 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)"
+                  : "opacity 0.3s ease-out, transform 0.3s ease-out, height 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275)",
               }}
               className={cn(
                 "prompt-scrollbar absolute top-0 inset-x-0 z-[1] w-full resize-none bg-transparent pl-4 pr-12 py-3.5 text-sm leading-[22px] text-foreground outline-none placeholder:font-medium placeholder:text-muted-foreground/80 cursor-text",
-                expanded ? "opacity-100 scale-100 translate-y-0" : "opacity-0 scale-95 -translate-y-1 pointer-events-none",
+                expanded
+                  ? "opacity-100 scale-100 translate-y-0"
+                  : "opacity-0 scale-95 -translate-y-1 pointer-events-none",
                 isScrolling ? "overflow-y-auto" : "overflow-y-hidden",
-                isRecording && "pointer-events-none"
+                isRecording && "pointer-events-none",
               )}
             />
 
@@ -793,17 +1047,25 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
               style={{
                 opacity: 0,
                 top: `${textareaHeight - 32}px`,
-                transition: isSmoothResize ? "top 0.15s ease-out" : "top 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)"
+                transition: isSmoothResize
+                  ? "top 0.15s ease-out"
+                  : "top 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275)",
               }}
             />
 
             <button
               type="button"
               onClick={expand}
-              style={{ transition: isSmoothResize ? "none" : "all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)" }}
+              style={{
+                transition: isSmoothResize
+                  ? "none"
+                  : "all 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275)",
+              }}
               className={cn(
                 "absolute inset-x-0 top-0 z-[1] cursor-text pl-4 pr-12 py-[15px] text-left text-sm font-medium leading-[17px] text-muted-foreground/80 outline-none",
-                !expanded ? "opacity-100 scale-100 translate-y-0" : "opacity-0 scale-105 translate-y-1 pointer-events-none"
+                !expanded
+                  ? "opacity-100 scale-100 translate-y-0"
+                  : "opacity-0 scale-105 translate-y-1 pointer-events-none",
               )}
               aria-label="Open prompt input"
               disabled={disabled}
@@ -817,7 +1079,9 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
               inert={!expanded || isRecording}
               className={cn(
                 "absolute bottom-2 left-3 right-12 z-[10] flex items-center gap-0 transition-all duration-300 ease-[cubic-bezier(0.175,0.885,0.32,1.275)]",
-                expanded && !isRecording ? "opacity-100 blur-0 translate-y-0 pointer-events-auto" : "opacity-0 blur-sm translate-y-2 pointer-events-none"
+                expanded && !isRecording
+                  ? "opacity-100 blur-0 translate-y-0 pointer-events-auto"
+                  : "opacity-0 blur-sm translate-y-2 pointer-events-none",
               )}
             >
               <div className="relative">
@@ -830,12 +1094,15 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                   }}
                   className={cn(
                     "group flex items-center gap-1 rounded-full px-2 py-1 text-foreground/50 transition-all duration-200 outline-none hover:bg-accent/60 hover:text-foreground cursor-default",
-                    isModelSelectOpen ? "bg-accent/60 text-foreground" : ""
+                    isModelSelectOpen ? "bg-accent/60 text-foreground" : "",
                   )}
                   aria-label={`Select mode. Current: ${selectedModel}`}
                   aria-expanded={isModelSelectOpen}
                 >
-                  <ModelIcon model={selectedModel} className="size-3.5 opacity-70 group-hover:opacity-100 transition-opacity" />
+                  <ModelIcon
+                    model={selectedModel}
+                    className="size-3.5 opacity-70 group-hover:opacity-100 transition-opacity"
+                  />
                   <span className="text-xs font-semibold select-none transition-colors">
                     <MorphingText text={selectedModel} />
                   </span>
@@ -845,7 +1112,14 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                   style={{ transformOrigin: "bottom left" }}
                   onMouseLeave={() => {
                     setHoverStyle((prev) => ({
-                      ...prev, opacity: 0, transform: prev.transform.replace("scale(1)", "scale(0.95)"), transition: "opacity 0.2s ease-in, transform 0.2s ease-out",
+                      ...prev,
+                      opacity: 0,
+                      transform: prev.transform.replace(
+                        "scale(1)",
+                        "scale(0.95)",
+                      ),
+                      transition:
+                        "opacity 0.2s ease-in, transform 0.2s ease-out",
                     }));
                   }}
                   inert={!isModelSelectOpen}
@@ -853,11 +1127,14 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                     "absolute bottom-full left-0 mb-2.5 z-50 w-44 rounded-2xl border border-border bg-card/95 p-1 shadow-xl backdrop-blur-md flex flex-col gap-0.5 transition-all duration-400 cursor-default",
                     isModelSelectOpen
                       ? "opacity-100 scale-100 translate-y-0 pointer-events-auto ease-[cubic-bezier(0.34,1.56,0.64,1)]"
-                      : "opacity-0 scale-95 translate-y-3 pointer-events-none ease-[cubic-bezier(0.175,0.885,0.32,1.275)]"
+                      : "opacity-0 scale-95 translate-y-3 pointer-events-none ease-[cubic-bezier(0.175,0.885,0.32,1.275)]",
                   )}
                 >
                   <div className="relative flex flex-col gap-0.5">
-                    <div style={hoverStyle} className="absolute left-0 right-0 top-0 h-8 -z-10 rounded-xl bg-accent pointer-events-none" />
+                    <div
+                      style={hoverStyle}
+                      className="absolute left-0 right-0 top-0 h-8 -z-10 rounded-xl bg-accent pointer-events-none"
+                    />
                     {models.map((model, idx) => (
                       <button
                         key={model}
@@ -865,15 +1142,26 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                         onMouseDown={(e) => e.preventDefault()}
                         onMouseEnter={() => {
                           setHoverStyle((prev) => ({
-                            opacity: 1, transform: `translateY(${idx * 34}px) scale(1)`,
-                            transition: prev.opacity === 0 ? "opacity 0.15s ease-out" : "transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.15s ease",
+                            opacity: 1,
+                            transform: `translateY(${idx * 34}px) scale(1)`,
+                            transition:
+                              prev.opacity === 0
+                                ? "opacity 0.15s ease-out"
+                                : "transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.15s ease",
                           }));
                         }}
-                        onClick={(e) => { e.stopPropagation(); setSelectedModel(model); setIsModelSelectOpen(false); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedModel(model);
+                          setIsModelSelectOpen(false);
+                        }}
                         className="group relative flex h-8 w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs font-medium text-foreground/80 outline-none active:scale-[0.98] cursor-default"
                       >
                         <span className="flex items-center gap-2">
-                          <ModelIcon model={model} className="size-3.5 opacity-85 group-hover:opacity-100 transition-opacity" />
+                          <ModelIcon
+                            model={model}
+                            className="size-3.5 opacity-85 group-hover:opacity-100 transition-opacity"
+                          />
                           {model}
                         </span>
                       </button>
@@ -883,17 +1171,24 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
               </div>
 
               <button
-                type="button" onMouseDown={(e) => e.preventDefault()} onClick={cycleEffort}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={cycleEffort}
                 className="group flex items-center gap-1 rounded-full px-2 py-1 text-foreground/50 transition-all duration-200 hover:bg-accent/60 hover:text-foreground outline-none cursor-default"
                 aria-label={`Search effort: ${efforts[effortIndex]}`}
               >
                 <DynamicBarsIcon level={efforts[effortIndex]} />
-                <span className="text-xs font-semibold select-none transition-colors"><MorphingText text={efforts[effortIndex]} /></span>
+                <span className="text-xs font-semibold select-none transition-colors">
+                  <MorphingText text={efforts[effortIndex]} />
+                </span>
               </button>
 
               {allowAttachments && (
                 <button
-                  type="button" onMouseDown={(e) => e.preventDefault()} onClick={openFileChooser} disabled={attachments.length >= maxAttachments}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={openFileChooser}
+                  disabled={attachments.length >= maxAttachments}
                   className="ml-auto flex size-7 items-center justify-center rounded-full text-foreground/50 transition-all duration-200 hover:bg-accent/60 hover:text-foreground outline-none cursor-default disabled:opacity-40 disabled:pointer-events-none"
                 >
                   <PlusIcon />
@@ -905,7 +1200,9 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
             <div
               className={cn(
                 "absolute right-12 bottom-2 z-[10] flex h-8 items-center justify-end gap-[3px] transition-all duration-400 ease-[cubic-bezier(0.175,0.885,0.32,1.275)]",
-                isRecording ? "w-16 opacity-100 translate-x-0" : "w-0 opacity-0 translate-x-4 pointer-events-none"
+                isRecording
+                  ? "w-16 opacity-100 translate-x-0"
+                  : "w-0 opacity-0 translate-x-4 pointer-events-none",
               )}
             >
               {audioData.map((val, i) => (
@@ -919,21 +1216,51 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
 
             <button
               type="button"
-              onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
               onClick={onActionButtonClick}
-              disabled={disabled}
-              aria-label={showArrow ? "Send prompt" : showStop ? "Stop recording" : "Use voice input"}
+              disabled={disabled || submitDisabled}
+              aria-label={
+                showArrow
+                  ? "Send prompt"
+                  : showStop
+                    ? "Stop recording"
+                    : "Use voice input"
+              }
               style={{ borderRadius: 9999 }}
               className="absolute right-2 bottom-2 z-[10] flex h-8 w-8 items-center justify-center bg-primary text-primary-foreground transition-all duration-300 hover:opacity-90 outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-default"
             >
               <span className="relative flex h-full w-full items-center justify-center">
-                <span className={cn("absolute inset-0 flex items-center justify-center transition-all duration-300 ease-[cubic-bezier(0.175,0.885,0.32,1.275)]", showArrow ? "opacity-100 scale-100 rotate-0 blur-none" : "opacity-0 scale-50 rotate-45 blur-[1px] pointer-events-none")}>
+                <span
+                  className={cn(
+                    "absolute inset-0 flex items-center justify-center transition-all duration-300 ease-[cubic-bezier(0.175,0.885,0.32,1.275)]",
+                    showArrow
+                      ? "opacity-100 scale-100 rotate-0 blur-none"
+                      : "opacity-0 scale-50 rotate-45 blur-[1px] pointer-events-none",
+                  )}
+                >
                   <ArrowUpIcon />
                 </span>
-                <span className={cn("absolute inset-0 flex items-center justify-center transition-all duration-300 ease-[cubic-bezier(0.175,0.885,0.32,1.275)]", showMic ? "opacity-100 scale-100 rotate-0 blur-none" : "opacity-0 scale-50 -rotate-45 blur-[1px] pointer-events-none")}>
+                <span
+                  className={cn(
+                    "absolute inset-0 flex items-center justify-center transition-all duration-300 ease-[cubic-bezier(0.175,0.885,0.32,1.275)]",
+                    showMic
+                      ? "opacity-100 scale-100 rotate-0 blur-none"
+                      : "opacity-0 scale-50 -rotate-45 blur-[1px] pointer-events-none",
+                  )}
+                >
                   <MicIcon />
                 </span>
-                <span className={cn("absolute inset-0 flex items-center justify-center transition-all duration-300 ease-[cubic-bezier(0.175,0.885,0.32,1.275)]", showStop ? "opacity-100 scale-100 rotate-0 blur-none" : "opacity-0 scale-50 rotate-45 blur-[1px] pointer-events-none")}>
+                <span
+                  className={cn(
+                    "absolute inset-0 flex items-center justify-center transition-all duration-300 ease-[cubic-bezier(0.175,0.885,0.32,1.275)]",
+                    showStop
+                      ? "opacity-100 scale-100 rotate-0 blur-none"
+                      : "opacity-0 scale-50 rotate-45 blur-[1px] pointer-events-none",
+                  )}
+                >
                   <StopIcon />
                 </span>
               </span>
@@ -943,12 +1270,14 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
 
         {activeAttachment && (
           <AttachmentGalleryModal
-            attachment={activeAttachment.attachment} originRect={activeAttachment.rect} onClose={() => setActiveAttachment(null)}
+            attachment={activeAttachment.attachment}
+            originRect={activeAttachment.rect}
+            onClose={() => setActiveAttachment(null)}
           />
         )}
       </>
     );
-  }
+  },
 );
 
 PromptInput.displayName = "PromptInput";

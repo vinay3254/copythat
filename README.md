@@ -513,3 +513,43 @@ python -m cse.mcp_server
 | 21–24 | Buffer, demo script, slides |
 
 Everything that does not depend on organizer data (Jev client, budget wrapper, trace writer, metrics, mock connector, MCP server and MCP client adapter) is built **before** the event.
+
+## Company database and SQL comparison
+
+The shipped `data/company.db` is a deterministic SQLite fixture with 500 people,
+80 projects, 6,000 tickets, 1,500 documents and 8,000 messages. The 30 practice
+questions and planted-trap IDs are in `data/company/`. Regenerate them with
+`python scripts/gen_company.py`; generation uses only the standard library.
+
+The CLI, web server and MCP server select the company dataset when its database
+exists. Set `CSE_DATASET=mock` to use the original fixture, or `CSE_DATASET=company`
+to select the database explicitly. Evaluation also accepts `--data data/company`
+or `--data data/mock`.
+
+The header switches between Standard LLM, Context Engine and Compare. Standard
+LLM uses a bounded, read-only text-to-SQL loop; the details panel shows its queries,
+returned rows, errors and timing. Compare runs both systems concurrently under
+the same retrieval-call budget. One final answer turn may follow the last SQL
+query without spending another retrieval call. SQL output is capped at 50 rows
+and 1,000 characters per text cell, with a two-second execution deadline.
+
+Gold markers use exact question text, expected action and exact citation-set
+agreement; they are not a semantic judgment of the generated prose. Loading
+stages are an indicative animation; the elapsed timers measure the live request.
+
+```bash
+.venv/bin/pytest -q
+.venv/bin/python -m cse.eval --data data/company --system engine llm-sql B1 --budget 6
+cd frontend
+npm ci
+npm run build
+# Browser checks start the Python server automatically and use the real APIs.
+npx playwright install chromium
+npm run test:e2e
+```
+
+For an existing browser/server installation, set `CSE_CHROMIUM_PATH` to the browser
+executable and `CSE_BROWSER_URL` to the server URL. Browser checks require working
+answer/decision services; unit tests use fake clients. The built UI uses local
+assets and needs no CDN. Answer generation still requires the configured APIs.
+Evaluation stops without writing new metrics on service or judge failure.
