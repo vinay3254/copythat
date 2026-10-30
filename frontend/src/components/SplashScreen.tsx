@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { ArrowRight } from "lucide-react";
 import { GlassIconReveal } from "@/components/ui/liquid-glass-logo-reveal";
 
 interface SplashScreenProps {
@@ -24,7 +23,7 @@ export function SplashScreen({ dark, onComplete }: SplashScreenProps) {
   }, [onComplete]);
 
   return (
-    <section className="splash-screen" aria-label="CopyThat introduction">
+    <section className="splash-screen" aria-label="CopyThat introduction" onClick={onComplete}>
       <GlassIconReveal
         className="splash-reveal"
         logo="/logo.png"
@@ -43,9 +42,6 @@ export function SplashScreen({ dark, onComplete }: SplashScreenProps) {
         <p className="splash-title">CopyThat</p>
         <p className="splash-subtitle">The right context. Clearer answers.</p>
       </div>
-      <button className="splash-skip" onClick={onComplete} aria-label="Skip introduction">
-        Skip <ArrowRight size={16} aria-hidden="true" />
-      </button>
     </section>
   );
 }
