@@ -18,6 +18,7 @@ from cse.connectors import load_connector
 from cse.jev import default_decider
 from cse.llm import LLMClient
 from cse.pipeline import Engine
+from cse.web import WebApp
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True)
 server = MCPServer(
@@ -38,11 +39,45 @@ def _engine() -> Engine:
     return Engine(load_connector(s), default_decider(s), LLMClient(s), combiner, s)
 
 
+@lru_cache(maxsize=1)
+def _app() -> WebApp:
+    s = Settings()
+    path = s.report_dir / "combiner.json"
+    combiner = Combiner.load(path) if path.exists() else Combiner()
+    return WebApp(s, load_connector(s), combiner, make_decider=lambda: default_decider(s), make_llm=lambda: LLMClient(s))
+
+
+def _summary(resp: dict) -> dict:
+    """The parts an agent needs: answer, outcome, citations, why, and token/cost usage."""
+    r = resp["result"]
+    out = {k: r.get(k) for k in ("answer", "action", "citations", "explanation", "calls_used", "budget",
+                                  "latency_s", "cost_usd", "usage", "trace_id")}
+    if resp.get("sql"):
+        out["sql"] = resp["sql"]
+    return out
+
+
 @server.tool(annotations=READ_ONLY)
-def answer(question: str, budget: int | None = None) -> dict:
-    """Answer a question with cited evidence, a clarifying question, or a reasoned refusal."""
-    result, _ = _engine().run(question, budget)
-    return result.model_dump()
+def answer(question: str, budget: int | None = None, mode: str = "engine") -> dict:
+    """Answer a question with cited evidence, a clarifying question, or a reasoned refusal.
+
+    mode: "engine" (Context Engine, default) or "llm_sql" (Standard LLM writing SQL).
+    The result includes token and cost usage.
+    """
+    if mode not in ("engine", "llm_sql"):
+        raise ValueError('mode must be "engine" or "llm_sql"')
+    if mode == "engine":
+        result, _ = _engine().run(question, budget)
+        return _summary({"result": result.model_dump()})
+    return _summary(_app().ask(question, budget, mode="llm_sql"))
+
+
+@server.tool(annotations=READ_ONLY)
+def compare(question: str, budget: int | None = None) -> dict:
+    """Answer the same question with the Context Engine and the Standard LLM side by side,
+    including tokens, cost and latency for each."""
+    resp = _app().ask(question, budget, mode="compare")
+    return {name: _summary(resp[name]) for name in ("engine", "llm_sql") if name in resp}
 
 
 @server.tool(annotations=READ_ONLY)

@@ -19,7 +19,7 @@ def test_engine_server_lists_tools():
             assert all(t.annotations.read_only_hint for t in tools)
             return {t.name for t in tools}
 
-    assert asyncio.run(names()) == {"answer", "get_trace", "list_sources"}
+    assert asyncio.run(names()) == {"answer", "compare", "get_trace", "list_sources"}
 
 
 @pytest.mark.parametrize("dataset, expected", [("mock", {"docs", "conversations", "tickets"}), ("company", {"people", "projects", "docs", "conversations", "tickets"})])
