@@ -6,7 +6,63 @@ Built for *Challenge 1: An Intelligent Context Selection Engine*.
 
 Decision points are handled by [TypeSafe Jev](https://typesafe.ai/blog/introducing-system-one-models-and-jev) (`typesafe/jev-1.13` via OpenRouter), a structured decision model that returns typed, calibrated probabilities instead of free text. A general LLM is used only to write the final cited answer.
 
-> **Status:** skeleton implemented and tested (85 unit tests, live tests against Jev and the answer LLM). Workflow diagram: [`docs/workflow.svg`](docs/workflow.svg).
+> **Status:** working product: engine, three datasets (mock, synthetic company DB, Apache Kafka in progress), Standard LLM baseline, web UI with live token counter, MCP server. 181 automated tests. Workflow diagram: [`docs/workflow.svg`](docs/workflow.svg).
+
+## How CopyThat works
+
+An AI agent asks a question. Instead of searching every source and trusting whatever comes back, CopyThat decides **where to look**, **what to trust**, and **whether it knows enough**, then answers with citations.
+
+```
+Question
+  1. Is it clear?           too vague ("Is it fixed?")       -> ask a clarifying question, 0 searches
+  2. Where to look?         rank sources by P(useful)         docs 0.61 · tickets 0.56 · people 0.08 (skipped)
+  3. Search, best first     within a fixed budget (e.g. 6 calls); confirm with a second source before stopping
+  4. What to trust?         score each record: relevance, directness (Jev) · authority, freshness (rules)
+                            newer, comparably authoritative records supersede older ones
+                            contradictions settled by credibility = authority x freshness
+  5. Enough to answer?      sufficient -> answer · two meanings -> clarify · nothing -> withhold
+  6. Answer                 an LLM writes only from accepted evidence; invented citations are dropped
+Every step is logged in a trace (id, parent, timestamp) that the UI and judges can inspect.
+```
+
+**Who decides what**
+
+| Part | Technology | Role |
+|---|---|---|
+| Decisions (steps 1, 2, 4, 5) | TypeSafe Jev via OpenRouter: typed, calibrated probabilities | where to look, relevance, conflicts, sufficiency |
+| Retrieval | SQLite FTS5 (BM25) | fast keyword search per source |
+| Trust rules | authority by source and author role, freshness decay, supersession | which record wins a conflict |
+| Answer writing | any OpenAI-compatible LLM (local OmniRoute in our setup) | the final cited sentence |
+| Fallbacks | 10 rotating OpenRouter keys, then a rule-based decider | the demo never stops |
+
+**Ways to use it**
+- **Web UI** (`python -m cse.web`, http://127.0.0.1:8600): switch between **Standard LLM**, **CopyThat** and **Compare**; live token and cost counter; details panel with source bars, evidence cards, rounds, SQL queries and the full trace.
+- **MCP server** (`python -m cse.mcp_server`): tools `answer`, `compare`, `get_trace`, `list_sources`, so any agent (Claude Code, Cursor) can use CopyThat.
+- **CLI** (`python -m cse "question"`) and **evaluation** (`python -m cse.eval`).
+
+## What we built and achieved
+
+**Built**
+- The engine (source ranking, budgeted retrieval, four-factor evidence scoring, calibrated combiner, conflict resolution, clarify and withhold paths) with a full decision trace.
+- A fair opponent: a **Standard LLM** that writes its own read-only SQL over the same database, with the same answer model and budget.
+- Baseline ladder: B0 (search everything), B1 (CopyThat without source ranking), rule-based CopyThat, full CopyThat.
+- Datasets: a 42-record mock set, a **16,000-record synthetic company database** with planted traps (duplicate names, outdated docs, wrong chat guesses, renamed projects, role changes), and **real Apache Kafka data** (12,200 JIRA tickets, docs across versions, KIPs, mailing lists; build in progress).
+- Web UI (React, Tailwind, liquid-glass splash), MCP server, Streamlit analysis view, 181 tests, calibration reports.
+
+**Measured results** (all live runs, real decision model)
+
+| Test | Result |
+|---|---|
+| 20-question mock set | CopyThat **0.95** accuracy vs **0.90** for B1 and **0.75** for search-everything, with fewer retrievals (2.4 vs 3.0 vs 6.0) |
+| Same engine with rules instead of Jev | **0.35**: the decision model is what makes it work |
+| 30-question company database (latest run) | CopyThat and the Standard LLM both **63%** accurate; CopyThat about **3x cheaper** per question ($0.0006 vs $0.0019) and faster on average (6.2 s vs 9.5 s) |
+| Not-in-the-data questions | both refuse, but CopyThat answers in about 4 s vs 11-37 s and costs 4-10x less |
+| Duplicate names ("What did Priya work on?") | CopyThat asks which Priya; the Standard LLM merged two different people into one answer |
+
+**Honest limits**
+- On plain lookups and counting questions, the Standard LLM ties or wins; CopyThat's edge is trust (outdated, conflicting, ambiguous, missing information), cost and explainability.
+- Some test questions were written by us; the real Kafka set and the organizers' data are the stronger tests.
+- Average latency is about 6 s; work to reach 2-3 s is in progress.
 
 ![Workflow](docs/workflow.png)
 
