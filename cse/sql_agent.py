@@ -9,6 +9,7 @@ import time
 from cse.connectors.sqlite import SQLiteConnector, TABLES
 from cse.llm import parse_citations
 from cse.trace import Trace
+from cse.usage import snapshot, usage_delta
 from cse.types import Result
 
 CITE = re.compile(r'\[([A-Za-z0-9_.:-]+)\]')
@@ -76,7 +77,7 @@ class SQLAgent:
 
     def run(self, question: str, budget: int | None = None) -> tuple[Result, Trace]:
         start = time.monotonic()
-        cost_before = self.llm.cost_usd
+        usage0 = (snapshot(None), snapshot(self.llm))
         limit = max(0, self.settings.budget if budget is None else budget)
         trace = Trace(question, 'llm-sql')
         messages = [dict(role='system', content=(
@@ -121,8 +122,9 @@ class SQLAgent:
         if not answered:
             answer = 'Insufficient evidence to answer from the database.'
             citations = []
+        usage = usage_delta(usage0, None, self.llm)
         result = Result(question=question, action='answered' if answered else 'withheld', answer=answer,
-                        citations=citations, calls_used=calls, budget=limit, cost_usd=self.llm.cost_usd-cost_before,
+                        citations=citations, calls_used=calls, budget=limit, usage=usage, cost_usd=usage.total_cost_usd,
                         latency_s=time.monotonic()-start, trace_id=trace.id,
                         explanation='Searched the company database with read-only SQL.' if calls else '')
         trace.add('answer', **result.model_dump())

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { OUTCOME, type AskResponse } from "@/lib/api";
+import { UsageSplit } from "@/components/AnswerMetrics";
 import { displayPayload, displayText } from "@/lib/display";
 
 const TABS = [
@@ -13,14 +14,7 @@ const TABS = [
   "Trace",
 ] as const;
 type Tab = (typeof TABS)[number];
-const LINE_COLORS = [
-  "var(--foreground)",
-  "var(--info)",
-  "var(--warn)",
-  "var(--ok)",
-  "var(--bad)",
-  "var(--muted-foreground)",
-];
+const LINE_COLORS = Array.from({ length: 6 }, (_, i) => `var(--chart-${i + 1})`);
 
 const f = (n: number | null | undefined, d = 2) =>
   n == null ? "–" : Number(n).toFixed(d);
@@ -44,7 +38,7 @@ function Bar({
       <span className="text-muted-foreground">
         {displayText(label)}
         {note && (
-          <span className="ml-1.5 text-[11px] text-muted-foreground/70">
+          <span className="ml-1.5 text-[11px] text-muted-foreground">
             {note}
           </span>
         )}
@@ -339,6 +333,9 @@ export function DetailsPanel({
 
         {data && tab === "Overview" && (
           <>
+            <Section title="Usage">
+              <UsageSplit usage={data.result.usage} />
+            </Section>
             {data.ambiguity != null && (
               <Section
                 title="Is the question clear?"
@@ -520,6 +517,7 @@ export function DetailsPanel({
                     <p className="text-sm leading-relaxed text-muted-foreground">
                       {displayText(r.answer)}
                     </p>
+                    <UsageSplit usage={r.usage} />
                   </div>
                 ))}
               </div>

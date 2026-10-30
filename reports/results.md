@@ -4,13 +4,15 @@ Dataset: `data/company` (30 questions per system), evaluated 2026-10-30.
 
 All systems run under the same budget: 6 retrieval calls. Existing `reports/combiner.json` was retained.
 
-Costs include only `usage.cost` reported by the configured services. A zero cost does not establish free usage; unreported answer-service charges are not estimated.
+Historical run: token counts were not recorded (— below). New evaluation runs report average input + output tokens per query and estimate unreported answer costs using `LLM_PRICE_IN` / `LLM_PRICE_OUT`.
 
-| System | Accuracy | Evidence P | Evidence R | Abstain P | Abstain R | Avg calls | Acc / call | Avg cost $ | Avg latency s | Fallback decisions |
-|---|---|---|---|---|---|---|---|---|---|---|
-| engine | 0.80 | 0.62 | 0.62 | 0.55 | 1.00 | 2.80 | 0.286 | 0.000237 | 6.52 | 0 |
-| llm-sql | 0.73 | 0.59 | 0.46 | 0.67 | 0.67 | 1.93 | 0.379 | 0.000000 | 6.14 | 0 |
-| B1 | 0.63 | 0.36 | 0.33 | 0.36 | 0.83 | 4.20 | 0.151 | 0.000345 | 6.50 | 0 |
+Costs in this historical run include only `usage.cost` reported by the configured services. A zero cost does not establish free usage; unreported answer-service charges are not estimated.
+
+| System | Accuracy | Evidence P | Evidence R | Abstain P | Abstain R | Avg calls | Acc / call | Avg tokens / query | Avg cost $ | Avg latency s | Fallback decisions |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| engine | 0.80 | 0.62 | 0.62 | 0.55 | 1.00 | 2.80 | 0.286 | — | 0.000237 | 6.52 | 0 |
+| llm-sql | 0.73 | 0.59 | 0.46 | 0.67 | 0.67 | 1.93 | 0.379 | — | 0.000000 | 6.14 | 0 |
+| B1 | 0.63 | 0.36 | 0.33 | 0.36 | 0.83 | 4.20 | 0.151 | — | 0.000345 | 6.50 | 0 |
 
 - **engine vs B1**: effect of query-aware source prioritization (the only difference).
 - **B1 vs B0**: effect of evidence assessment after retrieval.

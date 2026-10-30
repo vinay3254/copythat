@@ -83,6 +83,8 @@ class JevClient:
         self.retries = retries
         self.backoff = backoff
         self.cost_usd = 0.0
+        self.tokens_in = 0
+        self.tokens_out = 0
         self.last_failed = False
         self.disabled = False  # set on auth or credit errors; retrying cannot help
 
@@ -106,7 +108,10 @@ class JevClient:
                 if resp.status_code == 200:
                     data = resp.json()
                     answers = data["answers"]
-                    cost = float(data.get("usage", {}).get("cost", 0.0))
+                    usage = data.get("usage") or {}
+                    cost = float(usage.get("cost") or 0.0)
+                    self.tokens_in += int(usage.get("input_tokens") or 0)
+                    self.tokens_out += int(usage.get("output_tokens") or 0)
                     self.cost_usd += cost
                     _log(trace, purpose, questions, answers, cost)
                     return answers
@@ -136,6 +141,8 @@ class FakeJev:
         self.rules = rules
         self.calls: list[tuple[Any, Questions]] = []
         self.cost_usd = 0.0
+        self.tokens_in = 0
+        self.tokens_out = 0
 
     def decide(
         self, state: Any, questions: Questions, trace: Trace | None = None, purpose: str = ""
@@ -161,6 +168,14 @@ class ResilientDecider:
     @property
     def cost_usd(self) -> float:
         return self.primary.cost_usd + self.backup.cost_usd
+
+    @property
+    def tokens_in(self) -> int:
+        return self.primary.tokens_in + getattr(self.backup, "tokens_in", 0)
+
+    @property
+    def tokens_out(self) -> int:
+        return self.primary.tokens_out + getattr(self.backup, "tokens_out", 0)
 
     def decide(
         self, state: Any, questions: Questions, trace: Trace | None = None, purpose: str = ""

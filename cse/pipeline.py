@@ -16,6 +16,7 @@ from cse.jev import Decider, noul
 from cse.ranking import check_ambiguity, rank_sources
 from cse.scoring import mark_superseded, score_evidence
 from cse.trace import Trace
+from cse.usage import snapshot, usage_delta
 from cse.types import Evidence, Result, Source
 
 SUFFICIENT = (
@@ -103,13 +104,14 @@ class Engine:
         budget = s.budget if budget is None else budget
         trace = Trace(question, self.name)
         conn = BudgetedConnector(self.connector, budget, s.budget_unit, s.token_limit, trace)
-        cost0 = self.jev.cost_usd + self.llm.cost_usd
+        usage0 = (snapshot(self.jev), snapshot(self.llm))
         t0 = time.perf_counter()
         sources = conn.sources()
         by_name = {src.name: src for src in sources}
 
         def finish(action: str, answer: str, citations: list[str] | None = None, explanation: str = ""):
             trace.add("answer", action=action, text=answer, citations=citations or [])
+            usage = usage_delta(usage0, self.jev, self.llm)
             result = Result(
                 question=question,
                 action=action,
@@ -118,7 +120,8 @@ class Engine:
                 explanation=explanation,
                 calls_used=conn.calls,
                 budget=budget,
-                cost_usd=round(self.jev.cost_usd + self.llm.cost_usd - cost0, 8),
+                usage=usage,
+                cost_usd=usage.total_cost_usd,
                 latency_s=round(time.perf_counter() - t0, 3),
                 trace_id=trace.id,
             )

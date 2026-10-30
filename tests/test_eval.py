@@ -110,3 +110,20 @@ def test_evaluation_refuses_unavailable_judge(tmp_path):
     questions = [{'id': '1', 'question': 'q', 'answer': 'a', 'gold_evidence': [], 'expected_action': 'answered', 'query_type': 'fact'}]
     with pytest.raises(RuntimeError, match='judge'):
         evaluate(run, questions, 6, DisabledJudge(lambda n, q: {'type':'noul','noul':.9}))
+
+
+def test_evaluation_reports_average_tokens_excluding_judge(tmp_path):
+    from cse.eval import evaluate, write_results
+    from cse.trace import Trace
+    from cse.types import Usage, TokenUsage, AnswerUsage
+    def run(question, budget):
+        return Result(question=question, action='withheld', answer='No evidence',
+                      usage=Usage(decision=TokenUsage(tokens_in=10, tokens_out=2),
+                                  answer=AnswerUsage(tokens_in=20, tokens_out=4), total_tokens=36)), Trace(question)
+    q = dict(id='1', question='q', answer='', gold_evidence=[], expected_action='withheld', query_type='fact')
+    summary = evaluate(run, [q, q], 2, FakeJev(lambda n, q: {'noul': .9}))
+    assert summary['avg_tokens'] == 36
+    write_results({'engine': summary}, 2, tmp_path)
+    report = (tmp_path / 'results.md').read_text()
+    assert 'Avg tokens / query' in report
+    assert '| 36.0 |' in report

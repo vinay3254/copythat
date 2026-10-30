@@ -5,7 +5,7 @@ import {
   useReducedMotion,
 } from "motion/react";
 import { ModeSwitch, MODE_LABELS, SPRING } from "@/components/ModeSwitch";
-import { AnswerMetrics } from "@/components/AnswerMetrics";
+import { AnswerMetrics, UsageComparison } from "@/components/AnswerMetrics";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -729,6 +729,7 @@ export default function App() {
                               message.data.engine,
                               `${message.id}-engine`,
                             )}
+                            <UsageComparison data={message.data} />
                           </motion.div>
                         );
                       return renderAnswer(message.data, message.id);

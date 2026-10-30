@@ -9,6 +9,13 @@ export interface CompareResponse {
 export type Action =
   "answered" | "answered_with_conflict" | "clarify" | "withheld";
 
+export interface Usage {
+  decision: { tokens_in: number; tokens_out: number; cost_usd: number };
+  answer: { tokens_in: number; tokens_out: number; cost_usd: number; estimated: boolean };
+  total_tokens: number;
+  total_cost_usd: number;
+}
+
 export interface Result {
   question: string;
   action: Action;
@@ -18,6 +25,7 @@ export interface Result {
   calls_used: number;
   budget: number;
   cost_usd: number;
+  usage: Usage;
   latency_s: number;
   trace_id: string;
 }

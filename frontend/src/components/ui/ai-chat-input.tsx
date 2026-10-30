@@ -285,8 +285,8 @@ function AttachmentThumb({
       />
       <span
         className={cn(
-          "absolute inset-0 flex items-start justify-end bg-black/0 transition-colors duration-200",
-          isHovered && "bg-black/25",
+          "absolute inset-0 flex items-start justify-end bg-primary/0 transition-colors duration-200",
+          isHovered && "bg-primary/25",
         )}
       >
         <span
@@ -1028,7 +1028,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                   : "opacity 0.3s ease-out, transform 0.3s ease-out, height 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275)",
               }}
               className={cn(
-                "prompt-scrollbar absolute top-0 inset-x-0 z-[1] w-full resize-none bg-transparent pl-4 pr-12 py-3.5 text-sm leading-[22px] text-foreground outline-none placeholder:font-medium placeholder:text-muted-foreground/80 cursor-text",
+                "prompt-scrollbar absolute top-0 inset-x-0 z-[1] w-full resize-none bg-transparent pl-4 pr-12 py-3.5 text-sm leading-[22px] text-foreground outline-none placeholder:font-medium placeholder:text-muted-foreground cursor-text",
                 expanded
                   ? "opacity-100 scale-100 translate-y-0"
                   : "opacity-0 scale-95 -translate-y-1 pointer-events-none",
@@ -1062,7 +1062,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                   : "all 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275)",
               }}
               className={cn(
-                "absolute inset-x-0 top-0 z-[1] cursor-text pl-4 pr-12 py-[15px] text-left text-sm font-medium leading-[17px] text-muted-foreground/80 outline-none",
+                "absolute inset-x-0 top-0 z-[1] cursor-text pl-4 pr-12 py-[15px] text-left text-sm font-medium leading-[17px] text-muted-foreground outline-none",
                 !expanded
                   ? "opacity-100 scale-100 translate-y-0"
                   : "opacity-0 scale-105 translate-y-1 pointer-events-none",
@@ -1093,7 +1093,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                     setIsModelSelectOpen((prev) => !prev);
                   }}
                   className={cn(
-                    "group flex items-center gap-1 rounded-full px-2 py-1 text-foreground/50 transition-all duration-200 outline-none hover:bg-accent/60 hover:text-foreground cursor-default",
+                    "group flex items-center gap-1 rounded-full px-2 py-1 text-muted-foreground transition-all duration-200 outline-none hover:bg-accent/60 hover:text-foreground cursor-default",
                     isModelSelectOpen ? "bg-accent/60 text-foreground" : "",
                   )}
                   aria-label={`Select mode. Current: ${selectedModel}`}
@@ -1174,7 +1174,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={cycleEffort}
-                className="group flex items-center gap-1 rounded-full px-2 py-1 text-foreground/50 transition-all duration-200 hover:bg-accent/60 hover:text-foreground outline-none cursor-default"
+                className="group flex items-center gap-1 rounded-full px-2 py-1 text-muted-foreground transition-all duration-200 hover:bg-accent/60 hover:text-foreground outline-none cursor-default"
                 aria-label={`Search effort: ${efforts[effortIndex]}`}
               >
                 <DynamicBarsIcon level={efforts[effortIndex]} />
@@ -1189,7 +1189,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={openFileChooser}
                   disabled={attachments.length >= maxAttachments}
-                  className="ml-auto flex size-7 items-center justify-center rounded-full text-foreground/50 transition-all duration-200 hover:bg-accent/60 hover:text-foreground outline-none cursor-default disabled:opacity-40 disabled:pointer-events-none"
+                  className="ml-auto flex size-7 items-center justify-center rounded-full text-muted-foreground transition-all duration-200 hover:bg-accent/60 hover:text-foreground outline-none cursor-default disabled:opacity-40 disabled:pointer-events-none"
                 >
                   <PlusIcon />
                 </button>

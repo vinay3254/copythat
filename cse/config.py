@@ -28,6 +28,9 @@ class Settings:
         default_factory=lambda: os.getenv("LLM_BASE_URL", "https://openrouter.ai/api")
     )
     llm_api_key: str = field(default_factory=lambda: os.getenv("LLM_API_KEY", ""), repr=False)
+    # USD per million tokens, used only when the endpoint omits cost.
+    llm_price_in: float = field(default_factory=lambda: float(os.getenv("LLM_PRICE_IN", "0.30")))
+    llm_price_out: float = field(default_factory=lambda: float(os.getenv("LLM_PRICE_OUT", "2.50")))
     answer_max_tokens: int = 400
     budget: int = field(default_factory=lambda: int(os.getenv("RETRIEVAL_BUDGET", "6")))
     # budget unit is an assumption until organizers confirm: calls | tokens | both

@@ -16,7 +16,22 @@ test('modes persist, Compare answers and SQL queries are inspectable', async ({ 
   await expect(page.locator('.answer-message')).toHaveCount(2, { timeout: 240000 });
   await expect(page.locator('.answer-message').filter({ hasText: 'Standard LLM' })).toBeVisible();
   const sqlCard = page.locator('.answer-message').filter({ hasText: 'Standard LLM' });
+  await expect(page.locator('.answer-metrics')).toHaveCount(2);
+  for (const card of [sqlCard, page.locator('.answer-message').filter({ hasText: 'Context Engine' })]) {
+    await expect(card.locator('.answer-metrics')).toContainText(/\d[\d,]* tokens · \$\d+\.\d{5}/);
+    const trigger = card.getByRole('button', { name: 'Token and cost usage; expand for breakdown' });
+    await trigger.hover();
+    await expect(card.locator('.usage-popover')).toBeVisible();
+    await expect(card.locator('.usage-popover')).toContainText('Decisions');
+    await expect(card.locator('.usage-popover')).toContainText('Input');
+    await trigger.click();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  }
+  await expect(page.locator('.usage-comparison')).toBeVisible();
   await sqlCard.getByRole('button', { name: 'Explore details' }).click();
+  await page.getByRole('tab', { name: 'Overview', exact: true }).click();
+  await expect(page.getByRole('tabpanel')).toContainText('Usage');
+  await expect(page.getByRole('tabpanel')).toContainText('Decisions');
   await page.getByRole('tab', { name: 'Queries', exact: true }).click();
   await expect(page.getByRole('tabpanel')).toContainText('SELECT');
   await page.getByRole('button', { name: 'Close panel', exact: true }).click();

@@ -131,6 +131,7 @@ def evaluate(
         "abstain_recall": len(both) / len(should) if should else 1.0,
         "avg_calls": avg_calls,
         "accuracy_per_call": accuracy / avg_calls if avg_calls else 0.0,
+        "avg_tokens": sum(r["result"].usage.total_tokens for r in rows) / n,
         "avg_cost": sum(r["result"].cost_usd for r in rows) / n,
         "avg_latency": sum(r["result"].latency_s for r in rows) / n,
         "fallbacks": sum(len(r["trace"].of_type("decider_switch")) for r in rows),
@@ -230,14 +231,14 @@ def write_results(summaries: dict[str, dict], budget: int, out_dir: Path) -> Pat
     lines = [
         "# Results", "",
         f"All systems run under the same budget: {budget} retrieval calls.", "",
-        "| System | Accuracy | Evidence P | Evidence R | Abstain P | Abstain R | Avg calls | Acc / call | Avg cost $ | Avg latency s | Fallback decisions |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        "| System | Accuracy | Evidence P | Evidence R | Abstain P | Abstain R | Avg calls | Acc / call | Avg tokens / query | Avg cost $ | Avg latency s | Fallback decisions |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for name, m in summaries.items():
         lines.append(
             f"| {name} | {m['accuracy']:.2f} | {m['evidence_precision']:.2f} | {m['evidence_recall']:.2f} | "
             f"{m['abstain_precision']:.2f} | {m['abstain_recall']:.2f} | {m['avg_calls']:.2f} | "
-            f"{m['accuracy_per_call']:.3f} | {m['avg_cost']:.6f} | {m['avg_latency']:.2f} | {m['fallbacks']} |"
+            f"{m['accuracy_per_call']:.3f} | {m['avg_tokens']:.1f} | {m['avg_cost']:.6f} | {m['avg_latency']:.2f} | {m['fallbacks']} |"
         )
     if any(m["fallbacks"] for m in summaries.values()):
         lines += ["", "> **Warning:** some Jev decisions failed and were answered by the rule-based "

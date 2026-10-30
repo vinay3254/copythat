@@ -16,6 +16,7 @@ from cse.connectors.base import Connector
 from cse.connectors.budget import BudgetedConnector, BudgetExceeded
 from cse.pipeline import Engine
 from cse.trace import Trace
+from cse.usage import snapshot, usage_delta
 from cse.types import Evidence, Result
 
 
@@ -34,7 +35,7 @@ class NaiveBaseline:
         budget = s.budget if budget is None else budget
         trace = Trace(question, "B0")
         conn = BudgetedConnector(self.connector, budget, s.budget_unit, s.token_limit, trace)
-        cost0 = self.llm.cost_usd
+        usage0 = (snapshot(None), snapshot(self.llm))
         t0 = time.perf_counter()
         order = sorted(conn.sources(), key=lambda src: src.name)
         seen: dict[str, Evidence] = {}
@@ -54,6 +55,7 @@ class NaiveBaseline:
         else:
             text, cites, action = "No evidence found.", [], "withheld"
         trace.add("answer", action=action, text=text, citations=cites)
+        usage = usage_delta(usage0, None, self.llm)
         result = Result(
             question=question,
             action=action,
@@ -62,7 +64,7 @@ class NaiveBaseline:
             explanation="Searched every source in fixed order with an even budget split.",
             calls_used=conn.calls,
             budget=budget,
-            cost_usd=round(self.llm.cost_usd - cost0, 8),
+            usage=usage, cost_usd=usage.total_cost_usd,
             latency_s=round(time.perf_counter() - t0, 3),
             trace_id=trace.id,
         )

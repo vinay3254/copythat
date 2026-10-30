@@ -72,6 +72,23 @@ class Evidence(BaseModel):
 Action = Literal["answered", "clarify", "withheld", "answered_with_conflict"]
 
 
+class TokenUsage(BaseModel):
+    tokens_in: int = 0
+    tokens_out: int = 0
+    cost_usd: float = 0.0
+
+
+class AnswerUsage(TokenUsage):
+    estimated: bool = False
+
+
+class Usage(BaseModel):
+    decision: TokenUsage = Field(default_factory=TokenUsage)
+    answer: AnswerUsage = Field(default_factory=AnswerUsage)
+    total_tokens: int = 0
+    total_cost_usd: float = 0.0
+
+
 class Result(BaseModel):
     """Final engine output for one question."""
 
@@ -83,5 +100,6 @@ class Result(BaseModel):
     calls_used: int = 0
     budget: int = 0
     cost_usd: float = 0.0
+    usage: Usage = Field(default_factory=Usage)
     latency_s: float = 0.0
     trace_id: str | None = None

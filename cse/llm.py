@@ -50,6 +50,9 @@ class LLMClient:
         self.retries = retries
         self.backoff = backoff
         self.cost_usd = 0.0
+        self.tokens_in = 0
+        self.tokens_out = 0
+        self.estimated_calls = 0
         self.last_error = ""
 
     def complete(self, system: str, user: str) -> str:
@@ -70,8 +73,19 @@ class LLMClient:
                 resp = self.http.post(url, json=body, headers=headers)
                 if resp.status_code == 200:
                     data = resp.json()
-                    self.cost_usd += float(data.get("usage", {}).get("cost", 0.0))
-                    return data["choices"][0]["message"]["content"] or ""
+                    content = data["choices"][0]["message"]["content"] or ""
+                    usage = data.get("usage") or {}
+                    tokens_in = int(usage.get("prompt_tokens") or 0)
+                    tokens_out = int(usage.get("completion_tokens") or 0)
+                    cost = usage.get("cost")
+                    if cost is None:
+                        cost = (tokens_in * self.settings.llm_price_in +
+                                tokens_out * self.settings.llm_price_out) / 1_000_000
+                        self.estimated_calls += 1
+                    self.cost_usd += float(cost)
+                    self.tokens_in += tokens_in
+                    self.tokens_out += tokens_out
+                    return content
                 self.last_error = f"HTTP {resp.status_code}: {resp.text[:200]}"
                 if resp.status_code < 500 and resp.status_code != 429:
                     break
@@ -100,6 +114,9 @@ class FakeLLM:
         self.reply = reply
         self.calls: list[str] = []
         self.cost_usd = 0.0
+        self.tokens_in = 0
+        self.tokens_out = 0
+        self.estimated_calls = 0
         self.last_error = ""
 
     def answer(self, question: str, evidence: list[Evidence], note: str = "") -> tuple[str, list[str]]:
