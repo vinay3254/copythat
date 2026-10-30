@@ -1,0 +1,231 @@
+"""Web UI server (Mimir-style chat front end in web/), standard library only.
+
+    python -m cse.web [--port 8600]
+
+Endpoints:
+  GET  /api/meta       sources, examples, model names, decision-layer status
+  POST /api/ask        {question, budget?, compare?: ["B1","B0"], adaptive?: bool}
+  POST /api/feedback   {trace_id, helpful}
+  GET  /api/trace/<id> the full trace
+  GET  /<file>         static files from web/
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import mimetypes
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Callable
+
+from cse import trace as trace_store
+from cse.adaptive import SourcePriors
+from cse.baseline import NaiveBaseline, make_b1
+from cse.calibrate import Combiner
+from cse.config import Settings
+from cse.pipeline import Engine
+from cse.ui_data import evidence_rows, ranking_rows, round_rows, support_history
+
+EXAMPLES = [
+    {"title": "Conflicting sources", "question": "What is the API rate limit per key?"},
+    {"title": "Outdated doc", "question": "What is the current login session timeout?"},
+    {"title": "Root cause", "question": "What caused slow logins and has it been fixed?"},
+    {"title": "Vague question", "question": "Is it fixed?"},
+    {"title": "Two meanings", "question": "What is the status of Atlas?"},
+    {"title": "Not in the data", "question": "What is the company's parental leave policy?"},
+]
+MAX_QUESTION = 500
+
+
+class WebApp:
+    def __init__(
+        self,
+        settings: Settings,
+        connector,
+        combiner: Combiner,
+        make_decider: Callable[[], object],
+        make_llm: Callable[[], object],
+        today: date | None = None,
+    ) -> None:
+        self.settings = settings
+        self.connector = connector
+        self.combiner = combiner
+        self.make_decider = make_decider
+        self.make_llm = make_llm
+        self.today = today
+        self.priors_path = settings.report_dir / "priors.json"
+        self.priors = SourcePriors.load(self.priors_path)
+        self.runs: dict[str, dict] = {}  # trace_id -> sources searched and cited, for feedback
+        self.jev_disabled = False
+
+    # ---- API ----------------------------------------------------------
+
+    def meta(self) -> dict:
+        return {
+            "sources": [s.model_dump() for s in self.connector.sources()],
+            "examples": EXAMPLES,
+            "jev_model": self.settings.jev_model,
+            "answer_model": self.settings.answer_model,
+            "budget": self.settings.budget,
+            "jev_disabled": self.jev_disabled,
+            "priors": self._priors(),
+        }
+
+    def _priors(self) -> list[dict]:
+        return [
+            {"source": s.name, "mean": round(self.priors.mean(s.name), 3), "n": int(self.priors.observations(s.name))}
+            for s in self.connector.sources()
+        ]
+
+    def _system(self, name: str, adaptive: bool):
+        decider, llm = self.make_decider(), self.make_llm()
+        if name == "engine":
+            return Engine(self.connector, decider, llm, self.combiner, self.settings, self.today,
+                          priors=self.priors if adaptive else None), decider
+        if name == "B1":
+            return make_b1(self.connector, decider, llm, self.combiner, self.settings, self.today), decider
+        return NaiveBaseline(self.connector, llm, self.settings), decider
+
+    def ask(self, question: str, budget: int | None, compare: list[str], adaptive: bool) -> dict:
+        names = ["engine"] + [c for c in compare if c in ("B1", "B0")]
+        budget = self.settings.budget if budget is None else max(0, min(int(budget), 20))
+
+        def run(name: str):
+            system, decider = self._system(name, adaptive)
+            result, trace = system.run(question, budget)
+            primary = getattr(decider, "primary", None)
+            return result, trace, bool(primary is not None and primary.disabled)
+
+        with ThreadPoolExecutor(max_workers=len(names)) as pool:
+            runs = dict(zip(names, pool.map(run, names)))
+        result, trace, disabled = runs.pop("engine")
+        self.jev_disabled = disabled
+        records = getattr(self.connector, "records", {})
+        searched = list(dict.fromkeys(e["source"] for e in trace.of_type("retrieve")))
+        cited_sources = [records[c].source for c in result.citations if c in records]
+        self.runs[trace.id] = {"searched": searched, "cited_sources": cited_sources}
+        amb = trace.of_type("ambiguity")
+        return {
+            "result": result.model_dump(),
+            "ambiguity": amb[0]["p_ambiguous"] if amb else None,
+            "thresholds": {"ambiguity": self.settings.ambiguity_threshold, "floor": self.settings.source_floor},
+            "ranking": ranking_rows(trace, self.settings.source_floor),
+            "rounds": round_rows(trace),
+            "evidence": evidence_rows(trace, records, result.citations),
+            "history": support_history(trace),
+            "conflicts": [p for e in trace.of_type("conflict") for p in e["pairs"]],
+            "fallbacks": len(trace.of_type("decider_switch")),
+            "jev_disabled": disabled,
+            "records": {c: records[c].model_dump(mode="json") for c in result.citations if c in records},
+            "trace": [{k: v for k, v in e.items() if k != "ts"} for e in trace.events],
+            "comparisons": [{"system": n, "result": r.model_dump()} for n, (r, _, _) in runs.items()],
+        }
+
+    def feedback(self, trace_id: str, helpful: bool) -> dict:
+        run = self.runs.get(trace_id)
+        if run is None:
+            raise KeyError(trace_id)
+        self.priors.feedback(run["searched"], run["cited_sources"], helpful)
+        self.priors.save(self.priors_path)
+        return {"ok": True, "priors": self._priors()}
+
+    def trace(self, trace_id: str) -> dict:
+        return trace_store.load(self.settings.trace_dir, trace_id)
+
+
+def make_handler(app: WebApp, static_dir: Path):
+    static_root = static_dir.resolve()
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):  # keep the console quiet
+            pass
+
+        def _json(self, code: int, body: dict) -> None:
+            data = json.dumps(body, default=str).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _body(self) -> dict:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > 64_000:
+                raise ValueError("request too large")
+            return json.loads(self.rfile.read(length) or b"{}")
+
+        def do_GET(self):
+            path = self.path.split("?", 1)[0]
+            if path == "/api/meta":
+                return self._json(200, app.meta())
+            if path.startswith("/api/trace/"):
+                tid = path.rsplit("/", 1)[-1]
+                if not tid.replace("-", "").isalnum():
+                    return self._json(400, {"error": "bad trace id"})
+                try:
+                    return self._json(200, app.trace(tid))
+                except FileNotFoundError:
+                    return self._json(404, {"error": "no such trace"})
+            target = (static_root / (path.lstrip("/") or "index.html")).resolve()
+            if not target.is_relative_to(static_root):
+                return self._json(403, {"error": "forbidden"})
+            if not target.is_file():
+                return self._json(404, {"error": "not found"})
+            data = target.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", mimetypes.guess_type(target.name)[0] or "application/octet-stream")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_POST(self):
+            try:
+                body = self._body()
+            except (ValueError, json.JSONDecodeError):
+                return self._json(400, {"error": "invalid JSON"})
+            if self.path == "/api/ask":
+                question = str(body.get("question", "")).strip()
+                if not question or len(question) > MAX_QUESTION:
+                    return self._json(400, {"error": f"question must be 1-{MAX_QUESTION} characters"})
+                compare = [str(c) for c in body.get("compare", [])][:2]
+                try:
+                    return self._json(200, app.ask(question, body.get("budget"), compare, bool(body.get("adaptive"))))
+                except Exception as exc:  # report, don't crash the server mid-demo
+                    return self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            if self.path == "/api/feedback":
+                try:
+                    return self._json(200, app.feedback(str(body.get("trace_id", "")), bool(body.get("helpful"))))
+                except KeyError:
+                    return self._json(404, {"error": "unknown answer"})
+            return self._json(404, {"error": "not found"})
+
+    return Handler
+
+
+def main(argv: list[str] | None = None) -> None:
+    from cse.connectors.mock import MockConnector
+    from cse.jev import default_decider
+    from cse.llm import LLMClient
+
+    ap = argparse.ArgumentParser(description="Serve the Mimir-style web UI.")
+    ap.add_argument("--port", type=int, default=8600)
+    ap.add_argument("--host", default="127.0.0.1")
+    args = ap.parse_args(argv)
+    s = Settings()
+    path = s.report_dir / "combiner.json"
+    combiner = Combiner.load(path) if path.exists() else Combiner()
+    app = WebApp(s, MockConnector(), combiner, make_decider=lambda: default_decider(s), make_llm=lambda: LLMClient(s))
+    static = Path(__file__).resolve().parents[1] / "web"
+    httpd = ThreadingHTTPServer((args.host, args.port), make_handler(app, static))
+    print(f"Context Selection Engine UI: http://{args.host}:{args.port}")
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
