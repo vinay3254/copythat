@@ -43,7 +43,7 @@ def _get(url):
 
 
 def _post(url, body):
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"X-CopyThat-Request": "1", "Content-Type": "application/json"})
     with urllib.request.urlopen(req) as r:
         return json.loads(r.read())
 
@@ -169,19 +169,21 @@ def test_accepts_long_research_question(server):
 
 def test_upload_list_ask_delete(server):
     req = urllib.request.Request(server + "/api/upload?name=policy.txt", data=b"The refund window is 45 days for enterprise plans.",
-                                 headers={"Content-Type": "application/octet-stream"})
+                                 headers={"X-CopyThat-Request": "1", "Content-Type": "application/octet-stream"})
     up = json.loads(urllib.request.urlopen(req).read())
     assert up["chunks"] == 1 and up["files"][0]["name"] == "policy.txt"
     _, body = _get(server + "/api/uploads")
     assert json.loads(body)["files"]
     _, meta = _get(server + "/api/meta")
     assert "uploads" in {s["name"] for s in json.loads(meta)["sources"]}
-    out = _post(server + "/api/uploads/delete", {"name": "policy.txt"})
-    assert out["files"] == []
+    pending = _post(server + '/api/uploads/delete', {'name': 'policy.txt'})['approval_required']
+    _post(server + '/api/remote/approvals/' + pending['id'], {'choice': 'once'})
+    out = _post(server + '/api/uploads/delete', {'name': 'policy.txt', 'approval_id': pending['id']})
+    assert out['files'] == []
 
 
 def test_upload_rejects_bad_type(server):
-    req = urllib.request.Request(server + "/api/upload?name=x.exe", data=b"MZ", headers={"Content-Type": "application/octet-stream"})
+    req = urllib.request.Request(server + "/api/upload?name=x.exe", data=b"MZ", headers={"X-CopyThat-Request": "1", "Content-Type": "application/octet-stream"})
     with pytest.raises(urllib.error.HTTPError) as e:
         urllib.request.urlopen(req)
     assert e.value.code == 400
@@ -192,7 +194,7 @@ def test_remote_access_requires_key_and_blocks_mcp_editing(tmp_path):
     assert is_direct_local("127.0.0.1", {})
     assert not is_direct_local("127.0.0.1", {"Cf-Ray": "abc"})          # came through the tunnel
     assert not is_direct_local("192.168.1.5", {})                        # another device on the network
-    assert key_ok("s3cret", {"Cookie": "cse_key=s3cret"}, "")
+    assert not key_ok("s3cret", {"Cookie": "cse_key=s3cret"}, "")
     assert key_ok("s3cret", {"X-CopyThat-Key": "s3cret"}, "")
-    assert key_ok("s3cret", {}, "key=s3cret")
+    assert not key_ok("s3cret", {}, "key=s3cret")
     assert not key_ok("s3cret", {}, "") and not key_ok("s3cret", {"Cookie": "cse_key=nope"}, "")

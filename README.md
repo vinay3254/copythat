@@ -719,3 +719,100 @@ The application binds to `127.0.0.1`.
 
 See [MCP verification results](docs/mcp-sources-verification.md) for real local
 server answers, trace excerpts, credential requirements and limitations.
+
+## Remote control
+
+CopyThat runs queries on the laptop. Paired phones share its stored conversations,
+streaming answers, citations, usage and queue; closing a tab does not stop a query.
+Select the same **Conversation** on both devices. **Stop** cooperatively cancels
+the running question at the next progress boundary; a provider request already
+in flight may finish before the worker stops. Queued questions then run in order.
+Interrupted work is marked as interrupted after a server restart, never rerun.
+
+1. Start `.venv/bin/python -m cse.web --host 0.0.0.0` for the local network,
+   or `.venv/bin/python -m cse.web --tunnel` for an HTTPS Cloudflare Quick Tunnel
+   (`cloudflared` must already be installed). The default stays `127.0.0.1`.
+   `--tunnel` or `CSE_TUNNEL=1` is the operator's explicit startup approval.
+2. On the laptop open `http://127.0.0.1:8600`, choose **Connect phone**, and scan
+   the QR on the phone. The invitation expires after ten minutes and can be used
+   once. For LAN access, both devices must be on the same network. A loopback-only
+   server cannot be reached over LAN; use the flag above or the tunnel.
+3. Compare the eight-character code on the phone with **Devices & approvals**
+   on the laptop. Choose **Approve** there. **Deny** rejects the phone. Approval
+   is accepted only through a direct loopback request, never through the tunnel.
+4. On each device choose the same conversation, ask questions, and inspect the
+   live answer and its evidence. Other questions queue visibly. Voice dictation
+   remains available where the browser supports it (usually HTTPS or localhost).
+5. In **Devices & approvals** on the laptop, edit device names, inspect pairing
+   time, last seen and socket IP, and **Revoke** a device. Revocation immediately
+   closes its SSE streams and rejects further requests. Revoking the last device
+   requires an **Allow once** confirmation, which that device may also supply.
+
+Risky actions show an approval card with the action, requester and five-minute
+expiry. **Allow once** permits exactly that request; **Deny**, expiry and restart
+fail closed. This applies to deleting an upload, uploads over 10 MiB, starting
+a tunnel from the UI, revoking the last device, and saving MCP configuration.
+MCP changes and final MCP confirmation remain laptop-only. The requester waits
+for a decision, then retries the exact operation. Changing its contents requires
+a new approval. The audit list records action/decision metadata without codes,
+tokens, source credentials or uploaded content.
+
+**Devices & approvals** also offers a per-device mute toggle and an explicit
+button to enable browser notifications. Connected tabs receive toasts and an
+approval badge; background tabs can use the Notifications API after permission
+is granted. Web Push is omitted: this implementation has no push service and
+cannot notify a closed browser. Telegram and Slack bridges are optional and are
+not implemented.
+
+Security model:
+
+- A QR contains only an ephemeral invitation in the URL fragment. It never
+  contains a device token or script key. The phone removes the fragment before
+  requesting pairing. Only the two pairing screens display the code.
+- Device tokens have 256 bits of randomness. Only their SHA-256 hashes persist.
+  Tokens travel in HttpOnly, SameSite=Strict cookies, with Secure on tunnel HTTPS
+  requests. LAN HTTP is suitable only for a trusted network; use the HTTPS tunnel
+  for encrypted transport. The pending phone also has a separate HttpOnly claim
+  proof, so knowing or viewing its code cannot steal its device token.
+- Pairing uses `secrets`, an unambiguous eight-character alphabet, ten-minute
+  expiry, at most three pending requests, one request per socket IP per ten
+  minutes, and a one-hour lockout after five invalid link/code attempts. Forwarded
+  IPs are not trusted for authentication or rate limits. Through a local tunnel,
+  devices share its socket IP and may need to wait between pairing attempts.
+- Every application API requires a paired token, direct laptop access, or an
+  explicitly enabled script key. The two narrowly scoped pairing bootstrap POSTs
+  are the exceptions. Public static assets contain no conversation data.
+- Every POST also requires `X-CopyThat-Request: 1`. No permissive CORS is enabled.
+  Direct laptop API requests must use a localhost/loopback Host. Do not expose a
+  development proxy that makes remote clients appear to originate on loopback.
+- `--script-key` explicitly enables a fresh key printed only in the owner's
+  terminal. Scripts send `X-CopyThat-Key` and the POST header above. It is disabled
+  by default; omit the flag to disable it. Old URL-key and key-cookie links no
+  longer authenticate. Scripts cannot decide approvals.
+- `reports/remote/` is gitignored and owner-only (0700 directory, 0600 files).
+  Conversations and the most recent 256 events per session persist locally;
+  reconnect uses `Last-Event-ID`, falling back to a full snapshot when needed.
+  SSE has 15-second heartbeats, bounded subscriber queues and a three-connection
+  limit per device. A session permits 500 messages and 20 waiting questions.
+  Pairing invitations, codes, pending claim proofs and unused approvals are
+  memory-only and expire on restart. Run one CopyThat server per report directory.
+
+The implementation in `cse/remote/` ports pairing, thread-safe event delivery,
+SSE framing, fan-out, generic status messages and Allow once / Deny ideas from
+[NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent)
+(`gateway/pairing.py`, `gateway/platforms/api_server.py`, `gateway/stream_events.py`,
+`gateway/stream_dispatch.py`, `tools/approval.py`, `gateway/status_phrases.py`),
+MIT licensed, copyright Hermes Agent contributors. CopyThat imports no Hermes
+code or runtime and never writes to the Hermes installation.
+
+Validation uses fake model clients, clocks and tunnels; it does not contact chat
+services or create a public tunnel:
+
+```bash
+.venv/bin/pytest -q
+cd frontend && npm run build
+# In another terminal, from the repository root:
+.venv/bin/python -m tests.browser_server
+# From frontend/ (use CSE_CHROMIUM_PATH if Chromium is installed elsewhere):
+CSE_BROWSER_URL=http://127.0.0.1:8613 npx playwright test remote.spec.ts stream-parser.spec.ts
+```

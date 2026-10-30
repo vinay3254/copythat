@@ -49,7 +49,7 @@ export function PhoneConnectModal({ isOpen, onClose }: Props) {
             </div>
             <div>
               <h3 className="text-sm font-semibold text-foreground">Connect Phone</h3>
-              <p className="text-xs text-muted-foreground">Control CopyThat from mobile</p>
+              <p className="text-xs text-muted-foreground">Scan, compare the code, approve on this laptop</p>
             </div>
           </div>
           <button
@@ -103,7 +103,7 @@ export function PhoneConnectModal({ isOpen, onClose }: Props) {
 
           <div className="space-y-1.5">
             <label className="text-[11px] font-semibold text-foreground uppercase tracking-wider">
-              Mobile URL
+              Pairing link · expires in 10 minutes
             </label>
             <div
               className="flex items-center gap-2 p-2 rounded-lg border"
@@ -131,7 +131,7 @@ export function PhoneConnectModal({ isOpen, onClose }: Props) {
           >
             <p className="font-semibold text-foreground">Tips for Mobile:</p>
             <ul className="list-disc list-inside space-y-1 text-[11.5px] text-muted-foreground">
-              <li>Scan QR with iOS Camera or Android QR scanner.</li>
+              <li>Scan QR with iOS Camera or Android QR scanner. Compare the code with this laptop and approve in Devices & approvals.</li>
               <li>In Safari, tap Share and select <span className="text-foreground font-medium">Add to Home Screen</span> for full PWA app.</li>
               <li>Tap the microphone icon to dictate questions with your voice.</li>
             </ul>

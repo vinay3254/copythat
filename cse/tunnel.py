@@ -42,7 +42,8 @@ def generate_qr_svg(url: str) -> str:
         img = qr.make_image(image_factory=qrcode.image.svg.SvgPathImage)
         return img.to_string().decode("utf-8")
     except Exception as exc:
-        return f'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="40"><text y="20">{url}</text></svg>'
+        from html import escape
+        return f'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="40"><text y="20">{escape(url)}</text></svg>'
 
 
 def print_terminal_qr(url: str) -> None:
