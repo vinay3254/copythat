@@ -159,3 +159,9 @@ def test_company_modes_over_http(company_app, tmp_path, mode):
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_accepts_long_research_question(server):
+    q = "Do a complete history audit of the producer config acks. " * 12  # ~700 characters
+    out = _post(server + "/api/ask", {"question": q, "budget": 2})
+    assert "result" in out

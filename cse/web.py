@@ -43,7 +43,7 @@ EXAMPLES = [
     {"title": "Two meanings", "question": "What is the status of Atlas?"},
     {"title": "Not in the data", "question": "What is the company's parental leave policy?"},
 ]
-MAX_QUESTION = 500
+MAX_QUESTION = 4000  # long multi-part research questions are allowed
 
 
 class WebApp:

@@ -323,7 +323,9 @@ export default function App() {
             ? {
                 id: x.id,
                 role: "error",
-                text: "We couldn’t complete that search. Check your connection and try again.",
+                text: error instanceof TypeError
+                  ? "We couldn’t reach the server. Check that it is running and try again."
+                  : `That search failed: ${displayText(error instanceof Error ? error.message : String(error))}`,
               }
             : x,
         ),
