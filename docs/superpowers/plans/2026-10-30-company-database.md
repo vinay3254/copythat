@@ -11,10 +11,14 @@ Constraints: no secrets, no push, owner-authored small commits, no engine behavi
 - [x] SQL agent: fake-client tests for SELECT, writes/pragma/attach/multiple statements, timeout, row/cell bounds, budget and citation validation.
 - [x] API/eval: test all modes, parallel comparison, exact gold lookup, legacy endpoints and SQL evaluation system.
 - [x] UI: add header modes, compare cards, queries panel, local examples and reduced-motion-aware animation; build.
-- [ ] Verify: full pytest, frontend build, browser flow, requested live evaluation; commit valid reports or document API failure.
+- [x] Verify: full pytest, frontend build, browser flow, requested live evaluation; commit valid reports or document API failure.
 
 Review focus: duplicate names must remain distinct; outdated facts share project topics; SQL must resist side effects even inside SELECT; invalid citations cannot escape; existing mock and legacy API callers continue working.
 
 Verification: 138 Python tests pass (2 live tests deselected by repository configuration); frontend build passes; 2 browser tests pass against the live services. Independent review findings were fixed and rechecked.
 
 Environment limitation: .git is mounted read-only. Git cannot create index.lock, so staging and commits are unavailable. No push was attempted.
+
+Live evaluation completed successfully: engine accuracy 0.80 / 2.80 average calls; llm-sql 0.73 / 1.93; B1 0.63 / 4.20. Budget 6, 30 questions per system, no fallback decisions. Reports note that costs reflect only provider-reported charges.
+
+Owner-authored commits were preserved in a temporary delivery repository and exported as `/tmp/cse-company-delivery.bundle`; the original checkout metadata remains untouched.

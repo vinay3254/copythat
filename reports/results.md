@@ -1,14 +1,16 @@
 # Results
 
-All systems run under the same budget: 6 retrieval calls.
+Dataset: `data/company` (30 questions per system), evaluated 2026-10-30.
+
+All systems run under the same budget: 6 retrieval calls. Existing `reports/combiner.json` was retained.
+
+Costs include only `usage.cost` reported by the configured services. A zero cost does not establish free usage; unreported answer-service charges are not estimated.
 
 | System | Accuracy | Evidence P | Evidence R | Abstain P | Abstain R | Avg calls | Acc / call | Avg cost $ | Avg latency s | Fallback decisions |
 |---|---|---|---|---|---|---|---|---|---|---|
-| B0 | 0.75 | 0.79 | 0.96 | 1.00 | 0.33 | 6.00 | 0.125 | 0.000000 | 0.03 | 0 |
-| B1 | 0.90 | 0.86 | 0.93 | 1.00 | 1.00 | 3.00 | 0.300 | 0.000078 | 2.69 | 0 |
-| engine-heuristic | 0.35 | 0.29 | 0.29 | 0.46 | 1.00 | 1.40 | 0.250 | 0.000000 | 0.01 | 0 |
-| engine | 0.95 | 0.93 | 1.00 | 1.00 | 1.00 | 2.40 | 0.396 | 0.000100 | 3.84 | 0 |
-| engine-adaptive | 0.90 | 0.89 | 0.93 | 1.00 | 1.00 | 2.65 | 0.340 | 0.000097 | 5.11 | 0 |
+| engine | 0.80 | 0.62 | 0.62 | 0.55 | 1.00 | 2.80 | 0.286 | 0.000237 | 6.52 | 0 |
+| llm-sql | 0.73 | 0.59 | 0.46 | 0.67 | 0.67 | 1.93 | 0.379 | 0.000000 | 6.14 | 0 |
+| B1 | 0.63 | 0.36 | 0.33 | 0.36 | 0.83 | 4.20 | 0.151 | 0.000345 | 6.50 | 0 |
 
 - **engine vs B1**: effect of query-aware source prioritization (the only difference).
 - **B1 vs B0**: effect of evidence assessment after retrieval.
@@ -19,103 +21,93 @@ All systems run under the same budget: 6 retrieval calls.
 
 | System | Q | Expected | Got | Correct | Calls | Citations |
 |---|---|---|---|---|---|---|
-| B0 | Q1 | answered | answered | yes | 6 | T-01, D-01 |
-| B0 | Q2 | answered | answered | yes | 6 | T-03 |
-| B0 | Q3 | answered | answered | yes | 6 | C-01, D-07 |
-| B0 | Q4 | answered | answered | yes | 6 | D-09 |
-| B0 | Q5 | answered | answered | yes | 6 | D-02 |
-| B0 | Q6 | answered | answered | yes | 6 | T-09, D-03 |
-| B0 | Q7 | withheld | answered | no | 6 | D-11 |
-| B0 | Q8 | clarify | answered | no | 6 | T-03 |
-| B0 | Q9 | clarify | answered | no | 6 | C-03 |
-| B0 | Q10 | answered | answered | yes | 6 | D-11, C-11 |
-| B0 | Q11 | answered | answered | yes | 6 | T-12, D-12 |
-| B0 | Q12 | answered | answered | yes | 6 | C-09 |
-| B0 | Q13 | answered | answered | yes | 6 | D-13 |
-| B0 | Q14 | answered | answered | yes | 6 | D-14, T-13 |
-| B0 | Q15 | answered | answered | yes | 6 | T-14 |
-| B0 | Q16 | answered | answered | yes | 6 | C-12 |
-| B0 | Q17 | answered | answered | yes | 6 | T-15 |
-| B0 | Q18 | withheld | answered | no | 6 | D-06 |
-| B0 | Q19 | clarify | withheld | no | 6 |  |
-| B0 | Q20 | withheld | withheld | yes | 6 |  |
-| B1 | Q1 | answered | answered | yes | 3 | T-01, D-01 |
-| B1 | Q2 | answered | answered | yes | 3 | C-05, T-03 |
-| B1 | Q3 | answered | answered | yes | 2 | C-01 |
-| B1 | Q4 | answered | answered | yes | 2 | D-09 |
-| B1 | Q5 | answered | answered | yes | 2 | D-02 |
-| B1 | Q6 | answered | answered_with_conflict | yes | 6 | T-09 |
-| B1 | Q7 | withheld | withheld | yes | 6 |  |
-| B1 | Q8 | clarify | clarify | yes | 0 |  |
-| B1 | Q9 | clarify | clarify | yes | 2 | C-03, D-05 |
-| B1 | Q10 | answered | answered_with_conflict | no | 6 | D-11, C-11 |
-| B1 | Q11 | answered | answered | no | 2 | D-12 |
-| B1 | Q12 | answered | answered | yes | 2 | C-09 |
-| B1 | Q13 | answered | answered | yes | 2 | D-13 |
-| B1 | Q14 | answered | answered | yes | 2 | D-14 |
-| B1 | Q15 | answered | answered | yes | 3 | T-14 |
-| B1 | Q16 | answered | answered | yes | 2 | C-12 |
-| B1 | Q17 | answered | answered | yes | 3 | T-15 |
-| B1 | Q18 | withheld | withheld | yes | 6 |  |
-| B1 | Q19 | clarify | clarify | yes | 0 |  |
-| B1 | Q20 | withheld | withheld | yes | 6 |  |
-| engine-heuristic | Q1 | answered | answered | no | 1 | D-01 |
-| engine-heuristic | Q2 | answered | withheld | no | 1 |  |
-| engine-heuristic | Q3 | answered | withheld | no | 2 |  |
-| engine-heuristic | Q4 | answered | answered | yes | 1 | D-09 |
-| engine-heuristic | Q5 | answered | answered | yes | 1 | D-02 |
-| engine-heuristic | Q6 | answered | answered | no | 1 | D-03 |
-| engine-heuristic | Q7 | withheld | withheld | yes | 2 |  |
-| engine-heuristic | Q8 | clarify | withheld | no | 1 |  |
-| engine-heuristic | Q9 | clarify | withheld | no | 2 |  |
-| engine-heuristic | Q10 | answered | withheld | no | 2 |  |
-| engine-heuristic | Q11 | answered | withheld | no | 2 |  |
-| engine-heuristic | Q12 | answered | answered | no | 1 | D-15 |
-| engine-heuristic | Q13 | answered | answered | yes | 1 | D-13 |
-| engine-heuristic | Q14 | answered | answered | yes | 1 | D-14 |
-| engine-heuristic | Q15 | answered | withheld | no | 2 |  |
-| engine-heuristic | Q16 | answered | withheld | no | 1 |  |
-| engine-heuristic | Q17 | answered | withheld | no | 1 |  |
-| engine-heuristic | Q18 | withheld | withheld | yes | 2 |  |
-| engine-heuristic | Q19 | clarify | withheld | no | 1 |  |
-| engine-heuristic | Q20 | withheld | withheld | yes | 2 |  |
-| engine | Q1 | answered | answered | yes | 2 | T-01, D-01 |
-| engine | Q2 | answered | answered | yes | 2 | C-05, T-03 |
-| engine | Q3 | answered | answered | yes | 2 | C-01 |
-| engine | Q4 | answered | answered | yes | 2 | D-09 |
-| engine | Q5 | answered | answered | yes | 2 | D-02 |
-| engine | Q6 | answered | answered | yes | 2 | T-09 |
-| engine | Q7 | withheld | withheld | yes | 4 |  |
-| engine | Q8 | clarify | clarify | yes | 0 |  |
-| engine | Q9 | clarify | withheld | no | 6 |  |
-| engine | Q10 | answered | answered | yes | 2 | D-11 |
-| engine | Q11 | answered | answered | yes | 2 | T-12 |
-| engine | Q12 | answered | answered | yes | 2 | C-09 |
-| engine | Q13 | answered | answered | yes | 2 | D-13 |
-| engine | Q14 | answered | answered | yes | 2 | D-14, T-13 |
-| engine | Q15 | answered | answered | yes | 2 | T-14 |
-| engine | Q16 | answered | answered | yes | 2 | C-12 |
-| engine | Q17 | answered | answered | yes | 2 | T-15 |
-| engine | Q18 | withheld | withheld | yes | 4 |  |
-| engine | Q19 | clarify | clarify | yes | 0 |  |
-| engine | Q20 | withheld | withheld | yes | 6 |  |
-| engine-adaptive | Q1 | answered | answered | yes | 2 | T-01 |
-| engine-adaptive | Q2 | answered | answered | yes | 2 | C-05, T-03 |
-| engine-adaptive | Q3 | answered | answered | yes | 2 | C-01 |
-| engine-adaptive | Q4 | answered | answered | yes | 2 | D-09 |
-| engine-adaptive | Q5 | answered | answered | yes | 2 | D-02 |
-| engine-adaptive | Q6 | answered | answered | yes | 2 | T-09 |
-| engine-adaptive | Q7 | withheld | withheld | yes | 6 |  |
-| engine-adaptive | Q8 | clarify | clarify | yes | 0 |  |
-| engine-adaptive | Q9 | clarify | withheld | no | 6 |  |
-| engine-adaptive | Q10 | answered | answered | yes | 2 | D-11 |
-| engine-adaptive | Q11 | answered | answered | no | 2 | D-12 |
-| engine-adaptive | Q12 | answered | answered | yes | 2 | C-09 |
-| engine-adaptive | Q13 | answered | answered | yes | 2 | D-13 |
-| engine-adaptive | Q14 | answered | answered | yes | 2 | D-14, T-13 |
-| engine-adaptive | Q15 | answered | answered | yes | 2 | T-14 |
-| engine-adaptive | Q16 | answered | answered | yes | 2 | C-12 |
-| engine-adaptive | Q17 | answered | answered | yes | 3 | T-15 |
-| engine-adaptive | Q18 | withheld | withheld | yes | 6 |  |
-| engine-adaptive | Q19 | clarify | clarify | yes | 0 |  |
-| engine-adaptive | Q20 | withheld | withheld | yes | 6 |  |
+| engine | C01 | answered | answered | yes | 2 | T-00001 |
+| engine | C02 | clarify | clarify | yes | 1 | P-0001, P-0002 |
+| engine | C03 | answered | answered | yes | 3 | T-00001 |
+| engine | C04 | answered | answered_with_conflict | yes | 6 | T-00001 |
+| engine | C05 | answered | answered | yes | 2 | P-0003 |
+| engine | C06 | withheld | withheld | yes | 6 |  |
+| engine | C07 | answered | answered | yes | 2 | P-0001, PR-0001 |
+| engine | C08 | answered | answered | yes | 2 | P-0002, PR-0002 |
+| engine | C09 | answered | answered | yes | 2 | P-0003, PR-0003 |
+| engine | C10 | answered | answered | yes | 2 | P-0004, PR-0004 |
+| engine | C11 | answered | answered | yes | 5 | T-00005 |
+| engine | C12 | answered | answered | yes | 2 | P-0006, PR-0006 |
+| engine | C13 | answered | answered | yes | 2 | P-0007, PR-0007 |
+| engine | C14 | answered | withheld | no | 2 |  |
+| engine | C15 | answered | answered | yes | 2 | T-00322, PR-0002 |
+| engine | C16 | answered | withheld | no | 4 |  |
+| engine | C17 | answered | answered | no | 3 | M-00244 |
+| engine | C18 | answered | answered | yes | 2 | PR-0005 |
+| engine | C19 | answered | answered | yes | 3 | PR-0006, M-00326 |
+| engine | C20 | answered | withheld | no | 2 |  |
+| engine | C21 | answered | withheld | no | 2 |  |
+| engine | C22 | answered | answered | yes | 2 | T-00002 |
+| engine | C23 | answered | answered | yes | 2 | PR-0003 |
+| engine | C24 | answered | answered | yes | 2 | T-00004, PR-0004 |
+| engine | C25 | answered | answered | yes | 2 | T-00005, PR-0005 |
+| engine | C26 | clarify | clarify | yes | 0 |  |
+| engine | C27 | clarify | clarify | yes | 1 | P-0001, P-0003, P-0002 |
+| engine | C28 | withheld | withheld | yes | 6 |  |
+| engine | C29 | withheld | withheld | yes | 6 |  |
+| engine | C30 | answered | withheld | no | 6 |  |
+| llm-sql | C01 | answered | answered | yes | 1 | T-00001 |
+| llm-sql | C02 | clarify | answered | no | 2 | P-0001, P-0002 |
+| llm-sql | C03 | answered | withheld | no | 2 |  |
+| llm-sql | C04 | answered | answered | yes | 1 | M-00001, T-00001 |
+| llm-sql | C05 | answered | answered | yes | 1 | P-0003 |
+| llm-sql | C06 | withheld | withheld | yes | 5 |  |
+| llm-sql | C07 | answered | answered | no | 2 | P-0001 |
+| llm-sql | C08 | answered | answered | yes | 3 | P-0002 |
+| llm-sql | C09 | answered | answered | yes | 2 | P-0003 |
+| llm-sql | C10 | answered | answered | yes | 3 | P-0004, PR-0004 |
+| llm-sql | C11 | answered | answered | yes | 4 | P-0005 |
+| llm-sql | C12 | answered | answered | yes | 4 | P-0006, PR-0006, D-0006 |
+| llm-sql | C13 | answered | answered | yes | 1 | P-0007, PR-0007 |
+| llm-sql | C14 | answered | answered | yes | 3 | P-0008, PR-0008 |
+| llm-sql | C15 | answered | answered | yes | 1 | P-0002 |
+| llm-sql | C16 | answered | answered | no | 1 | P-0003 |
+| llm-sql | C17 | answered | answered | yes | 1 | P-0004 |
+| llm-sql | C18 | answered | answered | yes | 1 | P-0005 |
+| llm-sql | C19 | answered | answered | yes | 1 | P-0006 |
+| llm-sql | C20 | answered | withheld | no | 1 |  |
+| llm-sql | C21 | answered | answered | yes | 1 | P-0008 |
+| llm-sql | C22 | answered | answered | yes | 1 | PR-0002 |
+| llm-sql | C23 | answered | answered | yes | 2 | PR-0003 |
+| llm-sql | C24 | answered | answered | yes | 2 | T-00004 |
+| llm-sql | C25 | answered | answered | yes | 1 | PR-0005 |
+| llm-sql | C26 | clarify | withheld | no | 1 |  |
+| llm-sql | C27 | clarify | answered | no | 2 | P-0001, PR-0001, P-0002, PR-0002 |
+| llm-sql | C28 | withheld | withheld | yes | 5 |  |
+| llm-sql | C29 | withheld | withheld | yes | 2 |  |
+| llm-sql | C30 | answered | answered | no | 1 | M-00021 |
+| B1 | C01 | answered | withheld | no | 6 |  |
+| B1 | C02 | clarify | answered_with_conflict | no | 6 | P-0002, T-00001 |
+| B1 | C03 | answered | answered | yes | 4 | PR-0001 |
+| B1 | C04 | answered | answered_with_conflict | yes | 6 | T-00001 |
+| B1 | C05 | answered | answered | yes | 2 | D-0003, D-0083, D-0163 |
+| B1 | C06 | withheld | withheld | yes | 6 |  |
+| B1 | C07 | answered | clarify | no | 5 | T-00002, T-00001, PR-0001, D-0001, T-00006, D-0082 |
+| B1 | C08 | answered | answered | yes | 4 | P-0002, PR-0002 |
+| B1 | C09 | answered | answered | yes | 4 | P-0003, PR-0003 |
+| B1 | C10 | answered | answered | yes | 4 | P-0004, PR-0004 |
+| B1 | C11 | answered | answered | yes | 4 | P-0005, PR-0005 |
+| B1 | C12 | answered | answered | yes | 4 | P-0006 |
+| B1 | C13 | answered | answered | yes | 4 | P-0007 |
+| B1 | C14 | answered | answered | yes | 2 | D-0008 |
+| B1 | C15 | answered | withheld | no | 4 |  |
+| B1 | C16 | answered | withheld | no | 4 |  |
+| B1 | C17 | answered | answered | yes | 5 | PR-0004, M-00244 |
+| B1 | C18 | answered | withheld | no | 2 |  |
+| B1 | C19 | answered | withheld | no | 4 |  |
+| B1 | C20 | answered | withheld | no | 4 |  |
+| B1 | C21 | answered | withheld | no | 2 |  |
+| B1 | C22 | answered | answered | yes | 5 | M-00242 |
+| B1 | C23 | answered | answered | yes | 5 | M-00563 |
+| B1 | C24 | answered | answered | no | 5 | M-00244, M-00484 |
+| B1 | C25 | answered | answered | yes | 5 | M-00245 |
+| B1 | C26 | clarify | clarify | yes | 0 |  |
+| B1 | C27 | clarify | clarify | yes | 2 | D-0002, D-0081, D-0082, D-0161 |
+| B1 | C28 | withheld | withheld | yes | 6 |  |
+| B1 | C29 | withheld | withheld | yes | 6 |  |
+| B1 | C30 | answered | withheld | no | 6 |  |

@@ -1,17 +1,4 @@
 {
   "strength": 10.0,
-  "counts": {
-    "docs": [
-      7.0,
-      9.0
-    ],
-    "tickets": [
-      7.0,
-      11.0
-    ],
-    "conversations": [
-      6.0,
-      7.0
-    ]
-  }
+  "counts": {}
 }
