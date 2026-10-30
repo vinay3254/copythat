@@ -78,3 +78,15 @@ def test_llm_uses_its_own_endpoint_and_key(records):
 def test_llm_key_falls_back_to_openrouter_key():
     s = Settings(api_key="jev-key", llm_api_key="")
     assert s.llm_key == "jev-key"
+
+
+def test_chat_preserves_conversation_and_token_limit():
+    seen = {}
+    def handler(req):
+        seen.update(json.loads(req.content))
+        return httpx.Response(200, json={'choices': [{'message': {'content': 'ANSWER: done'}}]})
+    messages = [{'role': 'system', 'content': 'schema'}, {'role': 'user', 'content': 'q'},
+                {'role': 'assistant', 'content': 'SQL: SELECT 1'}, {'role': 'user', 'content': 'rows'}]
+    llm = LLMClient(Settings(api_key='fake'), http=httpx.Client(transport=httpx.MockTransport(handler)))
+    assert llm.chat(messages, 123) == 'ANSWER: done'
+    assert seen['messages'] == messages and seen['max_tokens'] == 123

@@ -53,11 +53,14 @@ class LLMClient:
         self.last_error = ""
 
     def complete(self, system: str, user: str) -> str:
+        return self.chat([{"role": "system", "content": system}, {"role": "user", "content": user}], self.settings.answer_max_tokens)
+
+    def chat(self, messages: list[dict[str, str]], max_tokens: int) -> str:
         body = {
             "model": self.settings.answer_model,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "messages": messages,
             "temperature": 0,
-            "max_tokens": self.settings.answer_max_tokens,
+            "max_tokens": max_tokens,
         }
         headers = {"Authorization": f"Bearer {self.settings.llm_key}"}
         url = f"{self.settings.llm_base_url.rstrip('/')}/v1/chat/completions"
