@@ -1,3 +1,4 @@
+import { remotePost } from '@/lib/remote';
 import { useEffect, useState } from 'react';
 
 export type McpSource = {
@@ -8,10 +9,10 @@ export type McpSource = {
   confirmed_absolute_command?: boolean; status?: string; tool_used?: string;
   last_error?: string; variables?: Record<string, boolean>; note?: string;
 };
-async function request(path: string, body?: unknown) {
-  const response = await fetch('/api/mcp/' + path, body === undefined ? undefined : {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
+type SourceReply = { sources: McpSource[]; presets: McpSource[]; ok: boolean; preview: { text: string }[]; tool_used: string };
+async function request(path: string, body?: unknown): Promise<SourceReply> {
+  if (body !== undefined) return remotePost<SourceReply>('/api/mcp/' + path, body);
+  const response = await fetch('/api/mcp/' + path);
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || 'Source request failed');
   return data;

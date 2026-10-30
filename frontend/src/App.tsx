@@ -1,3 +1,5 @@
+import { RemoteGate } from './components/RemoteControl';
+import { get, remotePost, type RemoteSession } from './lib/remote';
 import { McpSourcesPanel } from './components/McpSourcesPanel';
 import {
   AnimatePresence,
@@ -44,8 +46,6 @@ import { AssistantOrb } from "@/components/AssistantOrb";
 import { PhoneConnectModal } from "@/components/PhoneConnectModal";
 import {
   api,
-  askStream,
-  type ProgressEvent,
   OUTCOME,
   type AskResponse,
   type Meta,
@@ -156,7 +156,8 @@ function Pending({ mode, live = EMPTY_LIVE }: { mode: "engine" | "llm_sql" | "lo
   );
 }
 
-export default function App() {
+export default function App() { return <RemoteGate><Workspace /></RemoteGate>; }
+function Workspace() {
   const [showSplash, setShowSplash] = useState(true);
   const finishSplash = useCallback(() => setShowSplash(false), []);
   const [draft, setDraft] = useState("");
@@ -195,8 +196,10 @@ export default function App() {
     }
   }
   async function removeUpload(name: string) {
-    setUploads(await api.deleteUpload(name));
-    api.meta(dataset).then(setMeta).catch(() => {});
+    try {
+      setUploads(await api.deleteUpload(name));
+      api.meta(dataset).then(setMeta).catch(() => {});
+    } catch (e) { setUploadNote(e instanceof Error ? e.message : 'Delete failed'); }
   }
   const [dataset, setDataset] = useState(() => {
     try { return localStorage.getItem('cse.dataset') || 'company'; } catch { return 'company'; }
@@ -212,7 +215,74 @@ export default function App() {
   const [live, setLive] = useState<Partial<Record<"engine" | "llm_sql" | "long_context", Live>>>({});
   const [session, setSession] = useState({ tokens: 0, cost: 0 });
   const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
+  const [sessionId, setSessionId] = useState('');
+  const [sessionList, setSessionList] = useState<{ id: string; title: string }[]>([]);
+  const [presence, setPresence] = useState(false);
+  const [remoteNote, setRemoteNote] = useState('');
+  const notificationIds = useRef(new Set<string>());
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      const out = await get<{ sessions: typeof sessionList }>('/api/sessions');
+      if (!active) return;
+      setSessionList(out.sessions);
+      if (!sessionId && out.sessions.length) setSessionId(out.sessions[0].id);
+    };
+    void refresh().catch(() => setRemoteNote('Could not load conversations'));
+    const timer = setInterval(() => { void refresh().catch(() => {}); }, 3000);
+    return () => { active = false; clearInterval(timer); };
+  }, [sessionId]);
+  useEffect(() => {
+    if (!sessionId) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const apply = (snapshot: RemoteSession) => {
+      if (!active) return;
+      const next: Msg[] = [];
+      let tokens = 0, cost = 0;
+      let currentLive: typeof live = {};
+      let running = false;
+      for (const [i, message] of snapshot.messages.entries()) {
+        next.push({ id: i * 2, role: 'user', text: `${message.device === 'laptop' ? 'Laptop' : 'Device ' + message.device.slice(0, 6)} · ${message.request.question}` });
+        if (message.answer) {
+          const data = message.answer;
+          next.push('engine' in data ? { id: i * 2 + 1, role: 'comparison', data } : { id: i * 2 + 1, role: 'bot', data });
+          const responses = 'engine' in data ? [data.engine, data.long_context].filter((r): r is AskResponse => Boolean(r)) : [data];
+          for (const r of responses) { tokens += r.result.usage.total_tokens; cost += r.result.usage.total_cost_usd; }
+          const primary = 'engine' in data ? data.engine : data;
+          setSelected(primary); setServiceDisabled(primary.jev_disabled);
+        } else if (message.status === 'running' || message.status === 'stopping') {
+          running = true;
+          next.push({ id: i * 2 + 1, role: 'pending', mode: message.request.mode, completed: Object.fromEntries(Object.entries(message.live).filter(([, v]) => v.response).map(([k, v]) => [k, v.response])) });
+          for (const v of Object.values(message.live)) { tokens += v.total_tokens || v.response?.result.usage.total_tokens || 0; cost += v.total_cost_usd || v.response?.result.usage.total_cost_usd || 0; }
+          currentLive = Object.fromEntries(Object.entries(message.live).map(([system, v]) => [system, { stage: message.status === 'stopping' ? 'Stopping after the current operation' : v.name || 'Working', text: v.text || '', tokens: v.total_tokens || 0, cost: v.total_cost_usd || 0 }]));
+        } else {
+          next.push({ id: i * 2 + 1, role: 'error', text: message.status === 'queued' ? 'Queued — waiting for the current question' : message.status === 'cancelled' ? 'Search stopped' : 'Search interrupted or failed' });
+        }
+      }
+      setMessages(next); setSession({ tokens, cost }); setLive(currentLive); setBusy(running);
+    };
+    const refresh = () => { void get<RemoteSession>('/api/sessions/' + sessionId).then(apply).catch(() => { if (active) setRemoteNote('Reconnecting to conversation…'); }); };
+    refresh();
+    const events = new EventSource('/api/sessions/' + sessionId + '/events');
+    const change = () => { if (!timer) timer = setTimeout(() => { timer = undefined; refresh(); }, 80); };
+    events.addEventListener('snapshot', e => apply(JSON.parse((e as MessageEvent).data)));
+    for (const kind of ['queued', 'running', 'stage', 'usage', 'answer_delta', 'system_done', 'done', 'cancelled', 'error', 'stopping']) events.addEventListener(kind, change);
+    events.addEventListener('presence', e => { const data = JSON.parse((e as MessageEvent).data); setPresence(data.connected.some((d: string) => d !== 'laptop' && d !== 'script')); });
+    const notify = (e: Event) => {
+      const event = e as MessageEvent;
+      const key = sessionId + ':' + event.lastEventId;
+      if (notificationIds.current.has(key)) return;
+      notificationIds.current.add(key);
+      const data = JSON.parse(event.data);
+      const text = event.type === 'device' ? (data.kind === 'revoked' ? 'A device was revoked' : 'A phone connected') : data.kind === 'answer' ? 'Your answer is ready' : 'Approval needed';
+      window.dispatchEvent(new CustomEvent('copythat-notification', { detail: text }));
+    };
+    events.addEventListener('notification', notify); events.addEventListener('device', notify);
+    events.onopen = () => setRemoteNote('');
+    events.onerror = () => { setRemoteNote('Reconnecting…'); void get('/api/remote/whoami').catch(() => location.reload()); };
+    return () => { active = false; clearTimeout(timer); events.close(); };
+  }, [sessionId]);
   const [panelOpen, setPanelOpen] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [connectModalOpen, setConnectModalOpen] = useState(false);
@@ -231,7 +301,6 @@ export default function App() {
       return false;
     }
   });
-  const nextId = useRef(1);
   const bottom = useRef<HTMLDivElement>(null);
   const sourceDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -290,99 +359,24 @@ export default function App() {
       return !d;
     });
   }
-  function newChat() {
-    if (busyRef.current) return;
-    setMessages([]);
-    setSession({ tokens: 0, cost: 0 });
-    setLive({});
-    setSelected(null);
-    setPanelOpen(false);
-    setFocus(null);
-    setFeedbackError(null);
-  }
-  async function ask(question: string, effort = "Medium") {
-    const q = question.trim();
-    if (!q || busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    setLive({});
-    const userId = nextId.current++,
-      pendingId = nextId.current++;
-    setMessages((m) => [
-      ...m,
-      { id: userId, role: "user", text: q },
-      { id: pendingId, role: "pending", mode },
-    ]);
+  async function newChat() {
     try {
-      const recorded: Record<string, { tokens: number; cost: number }> = {};
-      function account(system: string, tokens: number, cost: number) {
-        const old = recorded[system] || { tokens: 0, cost: 0 };
-        recorded[system] = { tokens, cost };
-        setSession(s => ({ tokens: s.tokens + tokens - old.tokens, cost: s.cost + cost - old.cost }));
+      const created = await remotePost<RemoteSession>('/api/sessions', {});
+      setSessionId(created.id); setMessages([]); setLive({}); setSelected(null); setPanelOpen(false);
+    } catch { setRemoteNote('Could not create conversation'); }
+  }
+  async function ask(question: string, effort = 'Medium') {
+    const q = question.trim();
+    if (!q) return;
+    try {
+      let sid = sessionId;
+      if (!sid) {
+        const created = await remotePost<RemoteSession>('/api/sessions', {});
+        sid = created.id; setSessionId(sid);
       }
-      function progress(event: string, data: ProgressEvent) {
-        if (data.system !== 'engine' && data.system !== 'llm_sql' && data.system !== 'long_context') return;
-        if (event === 'system_done' && data.response) {
-          const response = data.response;
-          account(data.system, response.result.usage.total_tokens, response.result.usage.total_cost_usd);
-          setMessages(messages => messages.map(message => message.id === pendingId && message.role === 'pending'
-            ? {...message, completed: {...message.completed, [data.system]: response}} : message));
-        }
-        if (event === 'usage') account(data.system, data.total_tokens || 0, data.total_cost_usd || 0);
-        setLive(previous => {
-          const value = previous[data.system] || EMPTY_LIVE;
-          return { ...previous, [data.system]: {
-            ...value,
-            ...(event === 'stage' ? { stage: data.name || value.stage } : {}),
-            ...(event === 'usage' ? { tokens: data.total_tokens || 0, cost: data.total_cost_usd || 0 } : {}),
-            ...(event === 'answer_delta' ? { text: value.text + (data.text || '') } : {}),
-          }};
-        });
-      }
-      const data = await askStream({
-        question: q,
-        budget: BUDGET[effort] ?? 6,
-        mode, dataset,
-      }, progress);
-      for (const response of "engine" in data ? [data.engine, data.long_context].filter((r): r is AskResponse => Boolean(r)) : [data]) {
-        account(response.mode, response.result.usage.total_tokens, response.result.usage.total_cost_usd);
-      }
-      setMessages((m) =>
-        m.map((x) =>
-          x.id === pendingId
-            ? "engine" in data
-              ? { id: x.id, role: "comparison", data }
-              : { id: x.id, role: "bot", data }
-            : x,
-        ),
-      );
-      const primary = "engine" in data ? data.engine : data;
-      setSelected(primary);
-      setFocus(null);
-      setMetaError(false);
-      setServiceDisabled(primary.jev_disabled);
-      setMeta((prev) =>
-        prev ? { ...prev, jev_disabled: primary.jev_disabled } : prev,
-      );
-    } catch (error) {
-      if (error instanceof TypeError) setMetaError(true);
-      setMessages((m) =>
-        m.map((x) =>
-          x.id === pendingId
-            ? {
-                id: x.id,
-                role: "error",
-                text: error instanceof TypeError
-                  ? "We couldn’t reach the server. Check that it is running and try again."
-                  : `That search failed: ${displayText(error instanceof Error ? error.message : String(error))}`,
-              }
-            : x,
-        ),
-      );
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
+      await remotePost('/api/sessions/' + sid + '/ask', { question: q, budget: BUDGET[effort] ?? 6, mode, dataset });
+      setDraft('');
+    } catch (e) { setRemoteNote(e instanceof Error ? e.message : 'Could not queue question'); }
   }
   async function vote(data: AskResponse, helpful: boolean) {
     try {
@@ -515,7 +509,7 @@ export default function App() {
       collapsedWidth={640}
       expandedWidth={640}
       disabled={false}
-      submitDisabled={busy}
+      submitDisabled={false}
       value={draft}
       onChange={setDraft}
       onUpload={onUpload}
@@ -703,6 +697,11 @@ export default function App() {
                 </button>
               </div>
             </header>
+            <div className="remote-session-bar">
+              <label>Conversation <select aria-label="Conversation" value={sessionId} onChange={e => setSessionId(e.target.value)}><option value="" disabled>Choose conversation</option>{sessionList.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}</select></label>
+              <span role="status">{presence ? 'Phone connected' : 'Laptop session'} {remoteNote}</span>
+              {busy && <button onClick={() => void remotePost('/api/sessions/' + sessionId + '/stop', {}).catch(() => setRemoteNote('Could not stop search'))}>Stop</button>}
+            </div>
             {(uploads.length > 0 || uploadNote) && (
               <div className="upload-strip" aria-live="polite">
                 {uploads.map((u) => (

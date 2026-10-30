@@ -79,6 +79,8 @@ def test_long_context_outcomes(kafka,tmp_path,reply,action):
 
 
 def test_demo_slice_gold_and_size():
+    if not Path('data/kafka.db').exists() or Path('data/kafka.db').stat().st_size < 100000:
+        pytest.skip("data/kafka.db not built from local raw snapshot")
     connector=SQLiteConnector(Path('data/kafka.db'))
     questions=json.loads(Path('data/kafka/questions.json').read_text())
     assert len(questions)==40

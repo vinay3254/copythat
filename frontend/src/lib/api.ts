@@ -1,3 +1,4 @@
+import { remotePost, waitApproval } from './remote';
 // Types and calls for the Python server (cse/web.py).
 
 export type Mode = "engine" | "llm_sql" | "long_context" | "compare";
@@ -138,16 +139,7 @@ async function get<T>(url: string): Promise<T> {
   return data as T;
 }
 
-async function post<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data as T;
-}
+const post = remotePost;
 
 export interface NetworkInfo {
   lan_ip: string;
@@ -173,10 +165,15 @@ export const api = {
     post<AskResponse | CompareResponse>("/api/ask", body),
   uploads: async (): Promise<UploadedFile[]> => (await (await fetch("/api/uploads")).json()).files,
   upload: async (file: File): Promise<{ chunks: number; files: UploadedFile[] }> => {
-    const res = await fetch("/api/upload?name=" + encodeURIComponent(file.name), { method: "POST", body: file });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    return data;
+    const url = '/api/upload?name=' + encodeURIComponent(file.name);
+    const send = async (approval?: string): Promise<{ chunks: number; files: UploadedFile[] }> => {
+      const res = await fetch(url, { method: 'POST', body: file, headers: { 'X-CopyThat-Request': '1', ...(approval ? { 'X-CopyThat-Approval': approval } : {}) } });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      if (data.approval_required) return send(await waitApproval(data.approval_required));
+      return data;
+    };
+    return send();
   },
   deleteUpload: async (name: string): Promise<UploadedFile[]> =>
     (await post<{ files: UploadedFile[] }>("/api/uploads/delete", { name })).files,
@@ -220,7 +217,7 @@ export async function askStream(
   progress: (event: string, data: ProgressEvent) => void,
 ): Promise<AskResponse | CompareResponse> {
   const response = await fetch('/api/ask/stream', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CopyThat-Request': '1' },
     body: JSON.stringify(body), signal: AbortSignal.timeout(180_000),
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);

@@ -80,6 +80,7 @@ class WebApp:
         make_llm: Callable[[], object],
         today: date | None = None,
         mcp_registry: McpSourceRegistry | None = None,
+        remote_state=None,
     ) -> None:
         self.settings = settings
         self.uploads = _upload_store(settings)
@@ -98,7 +99,18 @@ class WebApp:
         self.jev_disabled = False
         self.port = 8600
         self.tunnel_url: str | None = None
-        self.access_key: str | None = None  # set when the server is reachable from other devices
+        from cse.remote.sessions import Sessions
+        from cse.remote.pairing import Pairing
+        from cse.remote.approvals import Approvals
+        if remote_state:
+            self.sessions, self.pairing, self.approvals = remote_state
+        else:
+            self.sessions = Sessions(settings.report_dir / 'remote')
+            if not self.sessions.list():
+                self.sessions.create()
+            self.pairing = Pairing(settings.report_dir / 'remote', self.sessions.broadcast)
+            self.approvals = Approvals(settings.report_dir / 'remote', self.sessions.broadcast)
+        self.access_key: str | None = None  # optional scripted access, disabled by default
         data_dir = getattr(connector, "data_dir", Path("data/mock"))
         question_file = data_dir / "questions.json"
         questions = json.loads(question_file.read_text()) if question_file.exists() else []
@@ -123,7 +135,7 @@ class WebApp:
             if dataset not in self.datasets:
                 settings = replace(self.settings, dataset=dataset)
                 connector = load_connector(settings)
-                self.datasets[dataset] = WebApp(settings, connector, self.combiner, self.make_decider, self.make_llm, self.today, mcp_registry=self.mcp_registry)
+                self.datasets[dataset] = WebApp(settings, connector, self.combiner, self.make_decider, self.make_llm, self.today, mcp_registry=self.mcp_registry, remote_state=(self.sessions, self.pairing, self.approvals))
             return self.datasets[dataset]
 
     def auth_config(self) -> dict:
@@ -158,8 +170,13 @@ class WebApp:
         local_ip = get_local_ip()
         lan_url = f"http://{local_ip}:{self.port}"
         active_url = self.tunnel_url or lan_url
-        if getattr(self, "access_key", None):
-            active_url += f"/?key={self.access_key}"
+        from cse.remote.pairing import digest
+        with self.pairing.lock:
+            self.pairing.cleanup()
+            invitation = getattr(self, '_pair_link', None)
+            if not invitation or digest(invitation) not in self.pairing.links:
+                invitation = self._pair_link = self.pairing.link()
+        active_url += "/#pair=" + invitation
         return {
             "lan_ip": local_ip,
             "port": self.port,
@@ -284,19 +301,10 @@ def is_direct_local(client_ip: str, headers) -> bool:
     return client_ip in ("127.0.0.1", "::1") and not any(h in lower for h in FORWARD_HEADERS)
 
 
-def key_ok(key: str, headers, query: str) -> bool:
-    """Access key from a cookie, the X-CopyThat-Key header, or ?key= in the URL."""
+def key_ok(key: str, headers, query: str = "") -> bool:
+    """Script access is explicit, header-only; browser URLs never carry keys."""
     import hmac
-    from http.cookies import SimpleCookie
-
-    given = headers.get("X-CopyThat-Key") or parse_qs(query).get("key", [""])[0]
-    if not given and headers.get("Cookie"):
-        cookie = SimpleCookie()
-        try:
-            cookie.load(headers.get("Cookie"))
-        except Exception:
-            return False
-        given = cookie["cse_key"].value if "cse_key" in cookie else ""
+    given = headers.get("X-CopyThat-Key", "")
     return bool(given) and hmac.compare_digest(given, key)
 
 
@@ -307,22 +315,30 @@ def make_handler(app: WebApp, static_dir: Path):
         def log_message(self, fmt, *args):  # keep the console quiet
             pass
 
-        def _json(self, code: int, body: dict) -> None:
+        def _json(self, code: int, body: dict, headers=None) -> None:
             data = json.dumps(body, default=str).encode()
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Referrer-Policy', 'no-referrer')
+            for key, value in (headers or {}).items():
+                self.send_header(key, value)
             self.end_headers()
             self.wfile.write(data)
 
         def _body(self) -> dict:
             length = int(self.headers.get("Content-Length") or 0)
-            if length > 64_000:
+            if length < 0 or length > 64_000:
                 raise ValueError("request too large")
             body = json.loads(self.rfile.read(length) or b"{}")
             if not isinstance(body, dict):
                 raise ValueError("request body must be an object")
             return body
+
+        def remote_ip(self):
+            # The socket peer is authoritative; forwarded headers are untrusted.
+            return getattr(self, "client_address", ("127.0.0.1", 0))[0]
 
         def _current_user(self) -> AuthUser | None:
             session_id = get_session_id_from_headers(self.headers)
@@ -339,18 +355,24 @@ def make_handler(app: WebApp, static_dir: Path):
 
         def _guard(self, local_only: bool = False, require_auth: bool = True) -> bool:
             """True when the request may proceed; otherwise an error response has been sent."""
-            local = is_direct_local(getattr(self, "client_address", ("127.0.0.1", 0))[0], self.headers)
-            if local_only and not local:
-                self._json(403, {"error": "MCP sources can only be changed on this computer"})
+            from cse.remote.http import cookie
+            local = is_direct_local(self.remote_ip(), self.headers)
+            host = self.headers.get("Host", "").split(":")[0]
+            if local and host and host not in ("127.0.0.1", "localhost", "[", "::1") and not host.startswith("172.") and not host.startswith("192.168."):
+                self._json(403, {"error": "Open CopyThat using localhost on the laptop"})
                 return False
 
             user = self._current_user()
             if user:
-                return True
+                self.actor = "laptop" if local else "paired"
+            else:
+                self.actor = "laptop" if local else app.pairing.authenticate(cookie(self.headers, "cse_device"), self.remote_ip())
+                if not self.actor and app.access_key and key_ok(app.access_key, self.headers):
+                    self.actor = "script"
 
             key = getattr(app, "access_key", None)
             has_key = bool(key and key_ok(key, self.headers, urlsplit(self.path).query))
-            if key and not local and not has_key and not app.settings.auth_required:
+            if key and not local and not has_key and not self.actor and not app.settings.auth_required:
                 self._json(401, {"error": "access key required: open the link shown in the CopyThat terminal"})
                 return False
 
@@ -358,13 +380,42 @@ def make_handler(app: WebApp, static_dir: Path):
                 if not user:
                     self._json(401, {"error": "Authentication required", "code": "AUTH_REQUIRED"})
                     return False
+
+            if not self.actor and not user:
+                self._json(401, {"error": "Pair this device from the laptop"})
+                return False
+
+            if local_only and self.actor != "laptop":
+                self._json(403, {"error": "This action requires the laptop"})
+                return False
+
+            return True
+
+        def require_approval(self, action, body, local_only=False):
+            from cse.remote.http import binding
+            aid = body.get('approval_id')
+            if aid is not None and (not isinstance(aid, str) or len(aid) != 32):
+                self._json(400, {'error': 'Invalid approval ID'})
+                return False
+            try:
+                approval = app.approvals.require(action, binding(self.path, body), self.actor,
+                    aid, local_only, description=action.replace('_', ' ') + (': ' + str(body.get('name', ''))[:255] if body.get('name') else ''))
+            except PermissionError:
+                self._json(403, {'error': 'Approval denied, expired or already used'})
+                return False
+            except ValueError:
+                self._json(429, {'error': 'Too many approvals'})
+                return False
+            if approval:
+                self._json(202, {'approval_required': approval})
+                return False
             return True
 
         def do_GET(self):
-            path = self.path.split("?", 1)[0]
-            is_public_api = path.startswith("/api/auth/") or path == "/api/network"
-            if path.startswith("/api/") and not is_public_api and not self._guard():
-                return
+            from cse.remote.http import route
+            path = urlsplit(self.path).path
+
+
             if path == "/api/auth/config":
                 return self._json(200, app.auth_config())
             if path == "/api/auth/user":
@@ -428,16 +479,23 @@ def make_handler(app: WebApp, static_dir: Path):
                     return
                 except Exception as e:
                     return self._json(400, {"error": f"GitHub authentication failed: {e}"})
+
             if not path.startswith("/api/") and getattr(app, "access_key", None) and \
-                    not is_direct_local(getattr(self, "client_address", ("127.0.0.1", 0))[0], self.headers):
+                    not is_direct_local(self.remote_ip(), self.headers):
                 query_key = parse_qs(urlsplit(self.path).query).get("key", [""])[0]
                 if query_key and key_ok(app.access_key, {}, urlsplit(self.path).query):
-                    self.send_response(302)  # remember the key in a cookie, drop it from the address bar
+                    self.send_response(302)
                     self.send_header("Set-Cookie", f"cse_key={query_key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400")
                     self.send_header("Location", path or "/")
                     self.end_headers()
                     return
                 if not app.settings.auth_required and not self._guard():
+                    return
+
+            if path.startswith("/api/"):
+                if not self._guard(local_only=path == "/api/network"):
+                    return
+                if route(self, app, "GET", path):
                     return
             if path == "/api/mcp/sources":
                 return self._json(200, {"sources": app.mcp_registry.list()})
@@ -474,7 +532,8 @@ def make_handler(app: WebApp, static_dir: Path):
             self.wfile.write(data)
 
         def do_POST(self):
-            path = self.path.split("?", 1)[0]
+            from cse.remote.http import route
+            path = urlsplit(self.path).path
             if path == "/api/auth/logout":
                 session_id = get_session_id_from_headers(self.headers)
                 if session_id:
@@ -503,27 +562,58 @@ def make_handler(app: WebApp, static_dir: Path):
                 self.end_headers()
                 self.wfile.write(data)
                 return
-            if not self._guard(local_only=path.startswith("/api/mcp/sources")):
+
+            if self.headers.get('X-CopyThat-Request') != '1':
+                self.close_connection = True
+                return self._json(403, {'error': 'X-CopyThat-Request: 1 required'})
+            public = path in ('/api/remote/pair/request', '/api/remote/pair/claim')
+            if not public and not self._guard(local_only=path.startswith('/api/mcp/sources')):
                 return
+            self.actor = getattr(self, 'actor', None)
+            if self.actor is None and not public:
+                return
+            if path != '/api/upload':
+                try:
+                    body = self._body()
+                except (ValueError, json.JSONDecodeError, RecursionError):
+                    return self._json(400, {'error': 'Invalid JSON'})
+                if route(self, app, 'POST', path, body):
+                    return
+                if path == '/api/uploads/delete' or path == '/api/mcp/sources':
+                    action = 'delete_upload' if path == '/api/uploads/delete' else 'change_mcp_source'
+                    if not self.require_approval(action, body, local_only=path == '/api/mcp/sources'):
+                        return
             if self.path.split("?", 1)[0] == "/api/upload":
                 name = parse_qs(urlsplit(self.path).query).get("name", [""])[0]
-                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    return self._json(400, {'error': 'Invalid length'})
+                if len(name) > 255:
+                    return self._json(400, {'error': 'Filename too long'})
                 if not name or length <= 0 or length > MAX_BYTES:
                     return self._json(400, {"error": "send a file (up to 20 MB) with ?name=<filename>"})
+                if length > 10 * 1024 * 1024:
+                    import hashlib
+                    data = self.rfile.read(length)
+                    upload_body = {'name': name, 'size': length, 'sha256': hashlib.sha256(data).hexdigest()}
+                    aid = self.headers.get('X-CopyThat-Approval')
+                    if aid:
+                        upload_body['approval_id'] = aid
+                    if not self.require_approval('large_upload', upload_body):
+                        return
+                else:
+                    data = self.rfile.read(length)
                 try:
-                    chunks = app.uploads.add(name, self.rfile.read(length),
+                    chunks = app.uploads.add(name, data,
                                              transcribe=lambda b64: app.make_llm().transcribe_image(b64))
                 except ValueError as exc:
                     return self._json(400, {"error": str(exc)})
                 return self._json(200, {"name": Path(name).name, "chunks": chunks, "files": app.uploads.files()})
-            try:
-                body = self._body()
-            except (ValueError, json.JSONDecodeError):
-                return self._json(400, {"error": "invalid JSON"})
             if self.path.startswith("/api/mcp/"):
                 try:
                     if self.path == "/api/mcp/sources":
-                        app.mcp_registry.add(body)
+                        app.mcp_registry.add({k: v for k, v in body.items() if k != 'approval_id'})
                         return self._json(200, {"sources": app.mcp_registry.list()})
                     if self.path == "/api/mcp/sources/delete":
                         app.mcp_registry.remove(str(body.get("name", "")))
@@ -537,7 +627,12 @@ def make_handler(app: WebApp, static_dir: Path):
                 except (ValueError, TypeError, KeyError, OSError):
                     return self._json(400, {"error": "Invalid MCP configuration. Check command, argument list, transport and environment references."})
             if self.path in ("/api/ask", "/api/ask/stream"):
-                question = str(body.get("question", "")).strip()
+                from cse.remote.http import validate_query
+                try:
+                    body = validate_query(body)
+                except (ValueError, TypeError):
+                    return self._json(400, {'error': 'Invalid question or settings'})
+                question = body['question']
                 if not question or len(question) > MAX_QUESTION:
                     return self._json(400, {"error": f"question must be 1-{MAX_QUESTION} characters"})
                 try:
@@ -583,7 +678,7 @@ def make_handler(app: WebApp, static_dir: Path):
                 try:
                     return self._json(200, request_app.ask(question, body.get("budget"), compare, bool(body.get("adaptive")), mode=mode))
                 except Exception as exc:  # report, don't crash the server mid-demo
-                    return self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
+                    return self._json(500, {"error": "The search could not finish. Please try again."})
             if self.path == "/api/uploads/delete":
                 app.uploads.delete(str(body.get("name", "")))
                 return self._json(200, {"files": app.uploads.files()})
@@ -607,8 +702,9 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Serve the Mimir-style web UI.")
     ap.add_argument("--port", type=int, default=8600)
     # Safe default: this laptop only. Use --host 0.0.0.0 for the local network or --tunnel for a public link;
-    # both require the access key printed at start-up.
+    # both require pairing; scripted header-key access is separately opt-in.
     ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument('--script-key', action='store_true', help='Enable an ephemeral header-only access key for scripts')
     ap.add_argument("--tunnel", action="store_true", help="Launch Cloudflare tunnel for remote mobile access")
     args = ap.parse_args(argv)
     s = Settings()
@@ -621,12 +717,14 @@ def main(argv: list[str] | None = None) -> None:
     import secrets
     enable_tunnel = args.tunnel or os.getenv("CSE_TUNNEL", "0").lower() in ("1", "true", "yes")
     if enable_tunnel:
+        print("Tunnel startup approved by explicit --tunnel / CSE_TUNNEL configuration.")
         print("Starting Cloudflare tunnel for remote access...")
         tunnel = CloudflareTunnel(args.port)
         app.tunnel_url = tunnel.start()
+        app.tunnel = tunnel
 
-    if enable_tunnel or args.host not in ("127.0.0.1", "localhost", "::1"):
-        app.access_key = secrets.token_urlsafe(16)  # required for every request not made on this laptop
+    if args.script_key:
+        app.access_key = secrets.token_urlsafe(32)  # required for every request not made on this laptop
 
     static = Path(__file__).resolve().parents[1] / "web"
     httpd = ThreadingHTTPServer((args.host, args.port), make_handler(app, static))
@@ -636,8 +734,10 @@ def main(argv: list[str] | None = None) -> None:
     local_url = f"http://{display_host}:{args.port}"
     lan_url = f"http://{local_ip}:{args.port}"
     active_mobile_url = app.tunnel_url or lan_url
-    if getattr(app, "access_key", None):
-        active_mobile_url += f"/?key={app.access_key}"
+    # The short-lived invitation is the only secret in the QR, never a device token.
+    active_mobile_url += '/#pair=' + app.pairing.link()
+    if app.access_key:
+        print(f"Script X-CopyThat-Key: {app.access_key}")
 
     print("=" * 60)
     print("CopyThat Server")

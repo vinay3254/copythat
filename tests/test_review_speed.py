@@ -140,7 +140,7 @@ def test_parallel_web_users_isolate_progress(tmp_path):
 def test_sse_http_endpoint(server):
     import json
     import urllib.request
-    req = urllib.request.Request(server + '/api/ask/stream', data=json.dumps({'question': 'login timeout', 'budget': 2}).encode(), headers={'Content-Type': 'application/json'})
+    req = urllib.request.Request(server + '/api/ask/stream', data=json.dumps({'question': 'login timeout', 'budget': 2}).encode(), headers={'Content-Type': 'application/json', 'X-CopyThat-Request': '1'})
     with urllib.request.urlopen(req, timeout=10) as response:
         assert response.headers['Content-Type'].startswith('text/event-stream')
         frames = response.read().decode().strip().split('\n\n')
@@ -272,7 +272,7 @@ def test_sse_stream_error_is_terminal_and_redacted(tmp_path):
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     try:
         req = urllib.request.Request(f'http://127.0.0.1:{httpd.server_port}/api/ask/stream',
-                                     data=json.dumps({'question': 'q'}).encode())
+                                     data=json.dumps({'question': 'q'}).encode(), headers={'X-CopyThat-Request': '1'})
         with urllib.request.urlopen(req) as response:
             data = response.read().decode()
         assert 'event: error' in data and 'event: done' not in data

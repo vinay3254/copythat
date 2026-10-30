@@ -144,7 +144,7 @@ def test_api_management_without_network(tmp_path, registry):
         handler = object.__new__(Handler)
         handler.path = path
         raw = json.dumps(body).encode() if body is not None else b''
-        handler.headers = {'Content-Length': str(len(raw))}
+        handler.headers = {'Content-Length': str(len(raw)), 'X-CopyThat-Request': '1'}
         handler.rfile = BytesIO(raw)
         result = []
         handler._json = lambda code, data: result.append((code, data))
@@ -154,9 +154,16 @@ def test_api_management_without_network(tmp_path, registry):
     assert request('/api/mcp/presets')[1]['presets']
     status, response = request('/api/mcp/sources/test', {'name': 'test', 'query': 'feature'})
     assert status == 200 and response['ok'] and response['preview']
-    assert request('/api/mcp/sources', dict(config(), enabled=False))[0] == 200
+    body = dict(config(), enabled=False)
+    pending = request('/api/mcp/sources', body)[1]['approval_required']
+    assert registry.entries['test']['enabled']
+    request('/api/remote/approvals/' + pending['id'], {'choice': 'once'})
+    assert request('/api/mcp/sources', dict(body, approval_id=pending['id']))[0] == 200
     assert not registry.entries['test']['enabled']
-    assert request('/api/mcp/sources', dict(config(), command='bash'))[0] == 400
+    invalid = dict(config(), command='bash')
+    pending = request('/api/mcp/sources', invalid)[1]['approval_required']
+    request('/api/remote/approvals/' + pending['id'], {'choice': 'once'})
+    assert request('/api/mcp/sources', dict(invalid, approval_id=pending['id']))[0] == 400
     assert request('/api/mcp/sources', [config()])[0] == 400
     assert request('/api/mcp/sources/delete', {'name': 'test'})[0] == 200
     assert not registry.entries
