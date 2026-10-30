@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { GlassIconReveal } from "@/components/ui/liquid-glass-logo-reveal";
+import { ParticleLogoReveal } from "@/components/ui/ParticleLogoReveal";
 
 interface SplashScreenProps {
   dark: boolean;
@@ -9,7 +9,7 @@ interface SplashScreenProps {
 export function SplashScreen({ dark, onComplete }: SplashScreenProps) {
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let timer = window.setTimeout(onComplete, media.matches ? 500 : 5200);
+    let timer = window.setTimeout(onComplete, media.matches ? 500 : 4200);
     const onMotionChange = () => {
       if (!media.matches) return;
       window.clearTimeout(timer);
@@ -24,20 +24,7 @@ export function SplashScreen({ dark, onComplete }: SplashScreenProps) {
 
   return (
     <section className="splash-screen" aria-label="CopyThat introduction" onClick={onComplete}>
-      <GlassIconReveal
-        className="splash-reveal"
-        logo="/logo.png"
-        label="CopyThat"
-        logoScale={0.62}
-        finalScale={0.78}
-        tuning={{ startZoom: 1.25, glide: 1.6 }}
-        look={dark ? "dark" : "light"}
-        background={dark ? "#041B4A" : "#F8F0E1"}
-        logoColor={dark ? "#F8F0E1" : "#041B4A"}
-        plateColor={dark ? "#092453" : "#fffaf0"}
-        tileSize={256}
-        loop={false}
-      />
+      <ParticleLogoReveal dark={dark} onComplete={onComplete} />
       <div className="splash-caption">
         <p className="splash-title">CopyThat</p>
         <p className="splash-subtitle">The right context. Clearer answers.</p>
