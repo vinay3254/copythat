@@ -636,7 +636,7 @@ interface GlassIconRevealProps extends Omit<React.HTMLAttributes<HTMLDivElement>
   tuning?: Partial<GlassTuning>
   label?: string
 }
-function GlassIconReveal({
+export function GlassIconReveal({
   logo, look = "light", background, logoColor, plateColor, iconPlate, keepPlate, originalColors,
   tileSize, logoScale, finalScale, logoOffset, loop = true, hold, speed = 1, time, tuning,
   label = "Logo", className, style, onClick, ...props

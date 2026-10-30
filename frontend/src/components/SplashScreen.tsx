@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { ArrowRight } from "lucide-react";
-import { GlassReveal21st } from "@/components/ui/liquid-glass-logo-reveal";
+import { GlassIconReveal } from "@/components/ui/liquid-glass-logo-reveal";
 
 interface SplashScreenProps {
   dark: boolean;
@@ -10,7 +10,7 @@ interface SplashScreenProps {
 export function SplashScreen({ dark, onComplete }: SplashScreenProps) {
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let timer = window.setTimeout(onComplete, media.matches ? 500 : 4300);
+    let timer = window.setTimeout(onComplete, media.matches ? 500 : 5200);
     const onMotionChange = () => {
       if (!media.matches) return;
       window.clearTimeout(timer);
@@ -25,8 +25,13 @@ export function SplashScreen({ dark, onComplete }: SplashScreenProps) {
 
   return (
     <section className="splash-screen" aria-label="Context Engine introduction">
-      <GlassReveal21st
+      <GlassIconReveal
         className="splash-reveal"
+        logo="/logo.png"
+        label="Context Engine"
+        logoScale={0.62}
+        finalScale={0.78}
+        tuning={{ startZoom: 1.25, glide: 1.6 }}
         look={dark ? "dark" : "light"}
         background={dark ? "#041B4A" : "#F8F0E1"}
         logoColor={dark ? "#F8F0E1" : "#041B4A"}
