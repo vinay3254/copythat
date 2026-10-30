@@ -17,6 +17,8 @@ import json
 import mimetypes
 import threading
 import copy
+import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -36,9 +38,20 @@ from cse.sql_agent import SQLAgent
 from cse.long_context import LongContext
 from dataclasses import replace
 from urllib.parse import parse_qs, urlsplit
-from cse.uploads import MAX_BYTES, UploadStore, UploadsConnector
+from cse.uploads import MAX_BYTES, UploadStore, UploadsConnector, UploadedDocumentConnector, select_uploaded_document
 from cse.mcp_sources import McpSourceRegistry, McpSourcesConnector, presets
 from cse.ui_data import evidence_rows, ranking_rows, round_rows, support_history
+import secrets
+from cse.auth import (
+    AuthStore,
+    AuthUser,
+    get_session_id_from_headers,
+    get_oauth_state_from_headers,
+    get_google_auth_url,
+    exchange_google_code,
+    get_github_auth_url,
+    exchange_github_code,
+)
 
 EXAMPLES = [
     {"title": "Conflicting sources", "question": "What is the API rate limit per key?"},
@@ -86,6 +99,7 @@ class WebApp:
     ) -> None:
         self.settings = settings
         self.uploads = _upload_store(settings)
+        self.auth = AuthStore(settings.report_dir / "auth.db")
         self.mcp_registry = mcp_registry if mcp_registry is not None else McpSourceRegistry()
         self.memory = _memory_store(settings)
         self.connector = MemoryConnector(McpSourcesConnector(UploadsConnector(connector, self.uploads), self.mcp_registry), self.memory)
@@ -139,6 +153,14 @@ class WebApp:
                 connector = load_connector(settings)
                 self.datasets[dataset] = WebApp(settings, connector, self.combiner, self.make_decider, self.make_llm, self.today, mcp_registry=self.mcp_registry, remote_state=(self.sessions, self.pairing, self.approvals))
             return self.datasets[dataset]
+
+    def auth_config(self) -> dict:
+        return {
+            "google_enabled": bool(self.settings.google_client_id and self.settings.google_client_secret),
+            "github_enabled": bool(self.settings.github_client_id and self.settings.github_client_secret),
+            "dev_login_allowed": True,
+            "auth_required": bool(self.settings.auth_required),
+        }
 
     # ---- API ----------------------------------------------------------
 
@@ -212,6 +234,33 @@ class WebApp:
         if mode == "engine":
             names += list(dict.fromkeys(c for c in (compare or []) if c in ("B1", "B0")))
         budget = self.settings.budget if budget is None else max(0, min(int(budget), 20))
+        document, clarification = select_uploaded_document(question, self.uploads.files())
+        if document and mode == 'llm_sql':
+            clarification = 'Select CopyThat or Long-context LLM to ask about uploaded documents. SQL mode searches the selected dataset.'
+        if clarification:
+            responses = {}
+            from cse.types import Result
+            for name in names:
+                trace = trace_store.Trace(question, name)
+                trace.add('upload_missing', message=clarification)
+                trace.add('answer', action='clarify', text=clarification, citations=[])
+                result = Result(question=question, action='clarify', answer=clarification, budget=budget,
+                                trace_id=trace.id, explanation='Checked uploaded files before searching any dataset.')
+                trace.save(self.settings.trace_dir)
+                response = self._response(name, result, trace, False)
+                step = dict(id='s1', name='Checking uploaded files', detail=clarification, status='done', started_at=time.time(), duration_s=0)
+                response['activity'] = [step]
+                responses[name] = response
+                if progress:
+                    progress('activity', {'step': step, 'system': name})
+                    progress('system_done', {'response': response, 'system': name})
+            if mode == 'compare':
+                return responses
+            response = responses.pop(mode)
+            response['comparisons'] = [{'system': name, 'result': other['result']} for name, other in responses.items()]
+            return response
+        focused = UploadedDocumentConnector(self.uploads, document['name'], bool(re.search(r'\b(?:brief|briefing|summari[sz]e|summary|overview)\b', question, re.I))) if document else None
+        run_question = f"{question}\nUploaded document in focus: {document['name']}." if document else question
 
         # Capture once even in Compare; every mode skips retrieval and model calls.
         if capture_text(question):
@@ -244,17 +293,28 @@ class WebApp:
                         progress('system_done', {'system': name, 'response': response})
                     return response
             system, decider = self._system(name, adaptive)
+            if focused is not None and name != 'llm_sql':
+                system.connector = focused
+                system.settings = replace(system.settings, top_k=max(system.settings.top_k, min(len(focused.records), 40)))
+            steps = {}
             def notify(event, payload):
+                if event == 'activity':
+                    step = payload['step']
+                    steps[step['id']] = dict(step)
                 if progress:
                     progress(event, {**payload, "system": name})
-            result, trace = system.run(question, budget, progress=notify) if progress else system.run(question, budget)
+            result, trace = system.run(run_question, budget, progress=notify)
+            result.question = question
             if name != 'engine':
                 trace.add('memory_miss', reason=reason)
                 self.memory.save_answer(result, self.settings.dataset + ':' + name, self.connector, baseline=getattr(system, 'answer_snapshot', None))
                 trace.save(self.settings.trace_dir)
             primary = getattr(decider, "primary", None)
             disabled = bool(primary is not None and primary.disabled)
-            response = self._response(name, result, trace, disabled)
+            response = self._response(name, result, trace, disabled, focused.records if focused is not None and name != 'llm_sql' else None)
+            if focused is not None:
+                response['document'] = {'name': focused.name, 'parts': len(focused.records)}
+            response['activity'] = list(steps.values())[-200:]
             if progress:
                 progress('system_done', {'system': name, 'response': response})
             return response
@@ -267,10 +327,10 @@ class WebApp:
         response["comparisons"] = [{"system": n, "result": r["result"]} for n, r in runs.items()]
         return response
 
-    def _response(self, mode, result, trace, disabled):
+    def _response(self, mode, result, trace, disabled, records=None):
         if mode == "engine":
             self.jev_disabled = disabled
-        records = getattr(self.connector, "records", {})
+        records = records if records is not None else getattr(self.connector, "records", {})
         searched = list(dict.fromkeys(e["source"] for e in trace.of_type("retrieve")))
         cited_sources = [records[c].source for c in result.citations if c in records]
         with self.state_lock:
@@ -365,24 +425,57 @@ def make_handler(app: WebApp, static_dir: Path):
 
         def remote_ip(self):
             # The socket peer is authoritative; forwarded headers are untrusted.
-            return getattr(self, 'client_address', ('127.0.0.1', 0))[0]
+            return getattr(self, "client_address", ("127.0.0.1", 0))[0]
 
-        def _guard(self, local_only=False):
+        def _current_user(self) -> AuthUser | None:
+            session_id = get_session_id_from_headers(self.headers)
+            return app.auth.get_user_by_session(session_id) if session_id else None
+
+        def _redirect_uri(self, provider: str) -> str:
+            host = self.headers.get("Host", f"127.0.0.1:{app.port}")
+            h_lower = host.lower()
+            if h_lower.startswith("localhost") or h_lower.startswith("127.0.0.1") or h_lower.startswith("172.") or h_lower.startswith("192.168."):
+                proto = "http"
+            else:
+                proto = "https" if (self.headers.get("X-Forwarded-Proto") == "https" or app.tunnel_url) else "http"
+            return f"{proto}://{host}/api/auth/callback/{provider}"
+
+        def _guard(self, local_only: bool = False, require_auth: bool = True) -> bool:
+            """True when the request may proceed; otherwise an error response has been sent."""
             from cse.remote.http import cookie
             local = is_direct_local(self.remote_ip(), self.headers)
-            host = self.headers.get('Host', '').split(':')[0]
-            if local and host and host not in ('127.0.0.1', 'localhost', '[', '::1'):
-                self._json(403, {'error': 'Open CopyThat using localhost on the laptop'})
+            host = self.headers.get("Host", "").split(":")[0]
+            if local and host and host not in ("127.0.0.1", "localhost", "[", "::1") and not host.startswith("172.") and not host.startswith("192.168."):
+                self._json(403, {"error": "Open CopyThat using localhost on the laptop"})
                 return False
-            self.actor = 'laptop' if local else app.pairing.authenticate(cookie(self.headers, 'cse_device'), self.remote_ip())
-            if not self.actor and app.access_key and key_ok(app.access_key, self.headers):
-                self.actor = 'script'
-            if not self.actor:
-                self._json(401, {'error': 'Pair this device from the laptop'})
+
+            user = self._current_user()
+            if user:
+                self.actor = "laptop" if local else "paired"
+            else:
+                self.actor = "laptop" if local else app.pairing.authenticate(cookie(self.headers, "cse_device"), self.remote_ip())
+                if not self.actor and app.access_key and key_ok(app.access_key, self.headers):
+                    self.actor = "script"
+
+            key = getattr(app, "access_key", None)
+            has_key = bool(key and key_ok(key, self.headers, urlsplit(self.path).query))
+            if key and not local and not has_key and not self.actor and not app.settings.auth_required:
+                self._json(401, {"error": "access key required: open the link shown in the CopyThat terminal"})
                 return False
-            if local_only and self.actor != 'laptop':
-                self._json(403, {'error': 'This action requires the laptop'})
+
+            if app.settings.auth_required and require_auth:
+                if not user:
+                    self._json(401, {"error": "Authentication required", "code": "AUTH_REQUIRED"})
+                    return False
+
+            if not self.actor and not user:
+                self._json(401, {"error": "Pair this device from the laptop"})
                 return False
+
+            if local_only and self.actor != "laptop":
+                self._json(403, {"error": "This action requires the laptop"})
+                return False
+
             return True
 
         def require_approval(self, action, body, local_only=False):
@@ -408,16 +501,112 @@ def make_handler(app: WebApp, static_dir: Path):
         def do_GET(self):
             from cse.remote.http import route
             path = urlsplit(self.path).path
-            if path.startswith('/api/'):
-                if not self._guard(local_only=path == '/api/network'):
+
+
+            if path == "/api/auth/config":
+                return self._json(200, app.auth_config())
+            if path == "/api/auth/user":
+                user = self._current_user()
+                return self._json(200, {"authenticated": bool(user), "user": user.to_dict() if user else None})
+            if path == "/api/auth/login/google":
+                if not (app.settings.google_client_id and app.settings.google_client_secret):
+                    return self._json(400, {"error": "Google OAuth is not configured in .env"})
+                state = secrets.token_urlsafe(24)
+                redirect_uri = self._redirect_uri("google")
+                auth_url = get_google_auth_url(app.settings.google_client_id, redirect_uri, state)
+                self.send_response(302)
+                self.send_header("Set-Cookie", f"cse_oauth_state={state}:google; Path=/; HttpOnly; SameSite=Lax; Max-Age=600")
+                self.send_header("Location", auth_url)
+                self.end_headers()
+                return
+            if path == "/api/auth/login/github":
+                if not (app.settings.github_client_id and app.settings.github_client_secret):
+                    return self._json(400, {"error": "GitHub OAuth is not configured in .env"})
+                state = secrets.token_urlsafe(24)
+                redirect_uri = self._redirect_uri("github")
+                auth_url = get_github_auth_url(app.settings.github_client_id, redirect_uri, state)
+                self.send_response(302)
+                self.send_header("Set-Cookie", f"cse_oauth_state={state}:github; Path=/; HttpOnly; SameSite=Lax; Max-Age=600")
+                self.send_header("Location", auth_url)
+                self.end_headers()
+                return
+            if path == "/api/auth/callback/google":
+                query = parse_qs(urlsplit(self.path).query)
+                code = query.get("code", [""])[0]
+                state = query.get("state", [""])[0]
+                expected_state, _ = get_oauth_state_from_headers(self.headers)
+                if not code or not state or state != expected_state:
+                    return self._json(400, {"error": "Invalid or expired OAuth state parameter"})
+                redirect_uri = self._redirect_uri("google")
+                try:
+                    user = exchange_google_code(code, app.settings.google_client_id, app.settings.google_client_secret, redirect_uri)
+                    session_id = app.auth.create_session(user)
+                    self.send_response(302)
+                    self.send_header("Set-Cookie", f"cse_session={session_id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000")
+                    self.send_header("Location", "/")
+                    self.end_headers()
+                    return
+                except Exception as e:
+                    return self._json(400, {"error": f"Google authentication failed: {e}"})
+            if path == "/api/auth/callback/github":
+                query = parse_qs(urlsplit(self.path).query)
+                code = query.get("code", [""])[0]
+                state = query.get("state", [""])[0]
+                expected_state, _ = get_oauth_state_from_headers(self.headers)
+                if not code or not state or state != expected_state:
+                    return self._json(400, {"error": "Invalid or expired OAuth state parameter"})
+                redirect_uri = self._redirect_uri("github")
+                try:
+                    user = exchange_github_code(code, app.settings.github_client_id, app.settings.github_client_secret, redirect_uri)
+                    session_id = app.auth.create_session(user)
+                    self.send_response(302)
+                    self.send_header("Set-Cookie", f"cse_session={session_id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000")
+                    self.send_header("Location", "/")
+                    self.end_headers()
+                    return
+                except Exception as e:
+                    return self._json(400, {"error": f"GitHub authentication failed: {e}"})
+
+            if not path.startswith("/api/") and getattr(app, "access_key", None) and \
+                    not is_direct_local(self.remote_ip(), self.headers):
+                query_key = parse_qs(urlsplit(self.path).query).get("key", [""])[0]
+                if query_key and key_ok(app.access_key, {}, urlsplit(self.path).query):
+                    self.send_response(302)
+                    self.send_header("Set-Cookie", f"cse_key={query_key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400")
+                    self.send_header("Location", path or "/")
+                    self.end_headers()
+                    return
+                if not app.settings.auth_required and not self._guard():
+                    return
+
+            if path.startswith("/api/"):
+                # Device identity must be available before the login screen mounts.
+                # The guard still requires localhost, a paired device, or a signed-in user.
+                if not self._guard(local_only=path in ("/api/network", "/api/mcp/sources/resources"), require_auth=path != "/api/remote/whoami"):
                     return
                 from cse.memory_http import route as memory_route
                 if memory_route(self, app, 'GET', path):
                     return
-                if route(self, app, 'GET', path):
+                if route(self, app, "GET", path):
                     return
+            if path == '/api/mcp/sources/resources':
+                from cse.account_resources import list_resources, account_provider
+                query = parse_qs(urlsplit(self.path).query)
+                name = query.get('name',[''])[0]
+                try:
+                    with app.mcp_registry.lock:
+                        cfg = app.mcp_registry.entries.get(name)
+                        if cfg is None: raise ValueError('Unknown MCP source')
+                        cfg = dict(cfg)
+                    adapter = app.mcp_registry.adapter(name) if account_provider(cfg) == 'gdrive' else None
+                    return self._json(200,list_resources(cfg,query.get('cursor',[''])[0],adapter))
+                except ValueError as exc:
+                    return self._json(400,{'error':str(exc)})
             if path == "/api/mcp/sources":
                 return self._json(200, {"sources": app.mcp_registry.list()})
+            if path == '/api/mcp/sources/repository':
+                name = parse_qs(urlsplit(self.path).query).get('name',[''])[0]
+                return self._json(200, {'repository':app.mcp_registry.repositories.status(name)})
             if path == "/api/mcp/presets":
                 return self._json(200, {"presets": presets()})
             if path == "/api/network":
@@ -453,7 +642,37 @@ def make_handler(app: WebApp, static_dir: Path):
         def do_POST(self):
             from cse.remote.http import route
             path = urlsplit(self.path).path
+            if path == "/api/auth/logout":
+                session_id = get_session_id_from_headers(self.headers)
+                if session_id:
+                    app.auth.delete_session(session_id)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Set-Cookie", "cse_session=; Path=/; HttpOnly; Max-Age=0")
+                self.send_header("Content-Length", "11")
+                self.end_headers()
+                self.wfile.write(b'{"ok":true}')
+                return
+            if path == "/api/auth/dev-login":
+                try:
+                    body = self._body() if self.headers.get("Content-Length") else {}
+                except Exception:
+                    body = {}
+                name = body.get("name") or "Dev User"
+                email = body.get("email") or "dev@local.copythat"
+                user = AuthUser(id=f"dev:{secrets.token_hex(4)}", name=name, email=email, avatar_url=None, provider="dev")
+                session_id = app.auth.create_session(user)
+                data = json.dumps({"authenticated": True, "user": user.to_dict()}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Set-Cookie", f"cse_session={session_id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+
             if self.headers.get('X-CopyThat-Request') != '1':
+                self.close_connection = True
                 return self._json(403, {'error': 'X-CopyThat-Request: 1 required'})
             public = path in ('/api/remote/pair/request', '/api/remote/pair/claim')
             if not public and not self._guard(local_only=path.startswith('/api/mcp/sources')):
@@ -471,9 +690,24 @@ def make_handler(app: WebApp, static_dir: Path):
                     return
                 if route(self, app, 'POST', path, body):
                     return
-                if path == '/api/uploads/delete' or path == '/api/mcp/sources':
+                if path == '/api/mcp/sources/selection':
+                    from cse.mcp_selection import configure_selection
+                    try:
+                        name = str(body.get('name',''))
+                        if name not in app.mcp_registry.entries:
+                            raise ValueError('Unknown MCP source')
+                        configure_selection(app.mcp_registry.entries[name],str(body.get('target','')),str(body.get('schemas','public')))
+                    except ValueError as exc:
+                        return self._json(400, {'error':str(exc)})
+                if path == '/api/mcp/sources/repository':
+                    from cse.github_repos import parse_repository
+                    try:
+                        parse_repository(str(body.get('repository','')))
+                    except ValueError as exc:
+                        return self._json(400, {'error':str(exc)})
+                if path in ('/api/uploads/delete', '/api/mcp/sources', '/api/mcp/sources/repository', '/api/mcp/sources/selection'):
                     action = 'delete_upload' if path == '/api/uploads/delete' else 'change_mcp_source'
-                    if not self.require_approval(action, body, local_only=path == '/api/mcp/sources'):
+                    if not self.require_approval(action, body, local_only=path.startswith('/api/mcp/sources')):
                         return
             if self.path.split("?", 1)[0] == "/api/upload":
                 name = parse_qs(urlsplit(self.path).query).get("name", [""])[0]
@@ -504,6 +738,19 @@ def make_handler(app: WebApp, static_dir: Path):
                 return self._json(200, {"name": Path(name).name, "chunks": chunks, "files": app.uploads.files()})
             if self.path.startswith("/api/mcp/"):
                 try:
+                    if self.path == '/api/mcp/sources/selection':
+                        from cse.mcp_selection import configure_selection
+                        name = str(body.get('name',''))
+                        cfg = configure_selection(app.mcp_registry.entries[name],str(body.get('target','')),str(body.get('schemas','public')))
+                        app.mcp_registry.add(cfg)
+                        result = app.mcp_registry.test(name,'document' if cfg.get('adapter') == 'gdrive_file' else 'tables')
+                        return self._json(200, {'ok':result['ok'], 'error':result['error'], 'sources':app.mcp_registry.list()})
+                    if self.path == '/api/mcp/sources/repository':
+                        try:
+                            status = app.mcp_registry.repositories.start(str(body.get('name','')),str(body.get('repository','')))
+                            return self._json(202, {'repository':status})
+                        except ValueError as exc:
+                            return self._json(400, {'error':str(exc)})
                     if self.path == "/api/mcp/sources":
                         app.mcp_registry.add({k: v for k, v in body.items() if k != 'approval_id'})
                         return self._json(200, {"sources": app.mcp_registry.list()})

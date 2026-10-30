@@ -8,6 +8,26 @@ export interface CompareResponse {
   long_context?: AskResponse;
 }
 
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  avatar_url?: string | null;
+  provider: "google" | "github" | "dev";
+}
+
+export interface AuthConfig {
+  google_enabled: boolean;
+  github_enabled: boolean;
+  dev_login_allowed: boolean;
+  auth_required: boolean;
+}
+
+export interface AuthState {
+  authenticated: boolean;
+  user: AuthUser | null;
+}
+
 export type Action =
   "answered" | "answered_with_conflict" | "clarify" | "withheld";
 
@@ -71,6 +91,8 @@ export interface TraceEvent {
 }
 
 export interface AskResponse {
+  document?: { name: string; parts: number };
+  activity?: ActivityStep[];
   records?: Record<string, { source: string; kind?: string }>;
   mode: "engine" | "llm_sql" | "long_context";
   sql: {
@@ -99,6 +121,15 @@ export interface AskResponse {
   comparisons: { system: string; result: Result }[];
 }
 
+export interface ActivityStep {
+  id: string;
+  name: string;
+  detail: string;
+  status: 'running' | 'done' | 'error' | 'cancelled' | 'interrupted';
+  started_at: number;
+  duration_s?: number;
+}
+
 export interface Meta {
   dataset?: string;
   record_count?: number;
@@ -113,6 +144,13 @@ export interface Meta {
 }
 
 export interface UploadedFile { name: string; chunks: number; added: string }
+
+async function get<T>(url: string): Promise<T> {
+  const res = await fetch(url);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data as T;
+}
 
 const post = remotePost;
 
@@ -138,7 +176,7 @@ export const api = {
   },
   ask: (body: { question: string; budget: number; mode: Mode; dataset?: string }) =>
     post<AskResponse | CompareResponse>("/api/ask", body),
-  uploads: async (): Promise<UploadedFile[]> => (await (await fetch("/api/uploads")).json()).files,
+  uploads: async (): Promise<UploadedFile[]> => (await get<{ files: UploadedFile[] }>("/api/uploads")).files,
   upload: async (file: File): Promise<{ chunks: number; files: UploadedFile[] }> => {
     const url = '/api/upload?name=' + encodeURIComponent(file.name);
     const send = async (approval?: string): Promise<{ chunks: number; files: UploadedFile[] }> => {
@@ -152,6 +190,11 @@ export const api = {
   },
   deleteUpload: async (name: string): Promise<UploadedFile[]> =>
     (await post<{ files: UploadedFile[] }>("/api/uploads/delete", { name })).files,
+  authConfig: () => get<AuthConfig>("/api/auth/config"),
+  authUser: () => get<AuthState>("/api/auth/user"),
+  logout: () => post<{ ok: boolean }>("/api/auth/logout", {}),
+  devLogin: (name?: string, email?: string) =>
+    post<AuthState>("/api/auth/dev-login", { name, email }),
   feedback: (trace_id: string, helpful: boolean) =>
     post<{ ok: boolean; priors: Meta["priors"] }>("/api/feedback", {
       trace_id,

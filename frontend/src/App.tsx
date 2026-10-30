@@ -1,4 +1,5 @@
 import { MemoryPanel, remember } from './components/MemoryPanel';
+import { WorkspaceAccount } from '@/components/WorkspaceAccount';
 import { RemoteGate } from './components/RemoteControl';
 import { get, remotePost, type RemoteSession } from './lib/remote';
 import { McpSourcesPanel } from './components/McpSourcesPanel';
@@ -10,43 +11,21 @@ import {
 } from "motion/react";
 import { ModeSwitch, MODE_LABELS, SPRING } from "@/components/ModeSwitch";
 import { AnswerMetrics, UsageComparison, Count } from "@/components/AnswerMetrics";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { SplashScreen } from "@/components/SplashScreen";
-import {
-  ArrowDown,
-  ArrowUpRight,
-  BookOpen,
-  Brain,
-  Check,
-  ChevronRight,
-  CircleHelp,
-  FileText,
-  Layers,
-  MessageCircle,
-  Moon,
-  PanelRight,
-  Plus,
-  Search,
-  ShieldCheck,
-  Smartphone,
-  Sparkles,
-  SquarePen,
-  Sun,
-  ThumbsDown,
-  ThumbsUp,
-  Ticket,
-  X,
-  Paperclip,
-  X as XIcon,
-} from "lucide-react";
+import { LoginGate } from "@/components/LoginGate";
+import type { AuthConfig, AuthUser } from "@/lib/api";
+import { ArrowDown, ArrowUpRight, BookOpen, Brain, Check, ChevronRight, CircleHelp, FileText, Layers, MessageCircle, PanelRight, Search, ShieldCheck, SquarePen, ThumbsDown, ThumbsUp, X, Paperclip, X as XIcon } from "lucide-react";
 import { PromptInput } from "@/components/ui/ai-chat-input";
 import { DetailsPanel } from "@/components/DetailsPanel";
 import { AssistantOrb } from "@/components/AssistantOrb";
+import { ActivityLog, recordedActivity } from "@/components/ActivityLog";
 import { PhoneConnectModal } from "@/components/PhoneConnectModal";
 import {
   api,
   OUTCOME,
   type AskResponse,
+  type ActivityStep,
   type Meta,
   type Mode,
   type CompareResponse,
@@ -54,12 +33,14 @@ import {
 import { displayText, registerModelNames, formatCost } from "@/lib/display";
 import { cn } from "@/lib/utils";
 
+const PipelineVisualizer = lazy(() => import('@/components/PipelineVisualizer').then(module => ({ default: module.PipelineVisualizer })));
+
 type Msg =
   | { id: number; role: "user"; text: string; memoryText?: string }
   | { id: number; role: "bot"; data: AskResponse }
   | { id: number; role: "comparison"; data: CompareResponse }
   | { id: number; role: "pending"; mode: Mode; completed?: Partial<Record<"engine" | "llm_sql" | "long_context", AskResponse>> }
-  | { id: number; role: "error"; text: string };
+  | { id: number; role: "error"; text: string; steps?: ActivityStep[] };
 
 const EFFORTS = ["Low", "Medium", "Max Effort"];
 const BUDGET: Record<string, number> = { Low: 3, Medium: 6, "Max Effort": 10 };
@@ -72,12 +53,6 @@ const EXAMPLE_ICONS = [
   BookOpen,
   Brain,
 ];
-const SOURCE_ICONS = [BookOpen, MessageCircle, Ticket];
-const SOURCE_LABELS: Record<string, string> = {
-  docs: "Documents",
-  conversations: "Conversations",
-  tickets: "Tickets",
-};
 
 function AnswerText({
   text,
@@ -91,7 +66,9 @@ function AnswerText({
   onCite: (id: string) => void;
 }) {
   const reduce = useReducedMotion();
-  const words = text.split(/(?<=\s)/);
+  const canonicalText = text.replace(/\[([A-Za-z0-9_.:-]+(?:,\s*[A-Za-z0-9_.:-]+)+)\]/g,
+    (_, group: string) => group.split(',').map(id => `[${id.trim()}]`).join(' '));
+  const words = canonicalText.split(/(?<=\s)/);
   const [shown, setShown] = useState(reduce ? words.length : 0);
   useEffect(() => {
     if (reduce) {
@@ -134,23 +111,17 @@ function AnswerText({
     </p>
   );
 }
-type Live = { stage: string; tokens: number; cost: number; text: string };
-const EMPTY_LIVE: Live = { stage: "Checking the question", tokens: 0, cost: 0, text: "" };
+type Live = { stage: string; tokens: number; cost: number; text: string; steps: ActivityStep[] };
+const EMPTY_LIVE: Live = { stage: "Checking the question", tokens: 0, cost: 0, text: "", steps: [] };
 function Pending({ mode, live = EMPTY_LIVE }: { mode: "engine" | "llm_sql" | "long_context"; live?: Live }) {
-  const [elapsed, setElapsed] = useState(0);
-  useEffect(() => {
-    const clock = setInterval(() => setElapsed(n => n + .1), 100);
-    return () => clearInterval(clock);
-  }, []);
   return (
-    <div className="pending-state loading-shimmer" role="status">
-      <AssistantOrb small />
-      <div className="min-w-0">
-        <span className="text-sm">{displayText(live.stage)}…</span>
+    <div className="pending-state">
+      <div className="min-w-0 w-full">
+        <ActivityLog steps={live.steps} running label={live.stage} />
         <p className="live-counter" aria-label={`${MODE_LABELS[mode]} live usage`} data-tokens={live.tokens}>
           <Count value={live.tokens} /> tokens · {formatCost(live.cost)}
         </p>
-        <p className="mt-1 text-xs text-muted-foreground">{MODE_LABELS[mode]} · {elapsed.toFixed(1)}s elapsed</p>
+        <p className="mt-1 text-xs text-muted-foreground">{MODE_LABELS[mode]}</p>
         {live.text && <p className="live-answer whitespace-pre-wrap">{displayText(live.text)}</p>}
       </div>
     </div>
@@ -198,19 +169,24 @@ function Workspace() {
   }
   const [uploads, setUploads] = useState<{ name: string; chunks: number }[]>([]);
   const [uploadNote, setUploadNote] = useState<string | null>(null);
-  useEffect(() => { api.uploads().then(setUploads).catch(() => {}); }, []);
+  const [uploadCount, setUploadCount] = useState(0);
+
   async function onUpload(files: FileList | null) {
     if (!files?.length) return;
-    for (const file of Array.from(files)) {
-      try {
-        const out = await api.upload(file);
-        setUploads(out.files);
-        setUploadNote(`Added ${file.name} (${out.chunks} parts). Ask about it now.`);
-        api.meta(dataset).then(setMeta).catch(() => {});
-      } catch (e) {
-        setUploadNote(`Could not add ${file.name}: ${e instanceof Error ? e.message : String(e)}`);
+    setUploadCount(n => n + 1);
+    try {
+      for (const file of Array.from(files)) {
+        setUploadNote(`Reading ${file.name}…`);
+        try {
+          const out = await api.upload(file);
+          setUploads(out.files);
+          setUploadNote(`Added ${file.name} (${out.chunks} parts). Ask about it now.`);
+          api.meta(dataset).then(setMeta).catch(() => {});
+        } catch (e) {
+          setUploadNote(`Could not add ${file.name}: ${e instanceof Error ? e.message : String(e)}`);
+        }
       }
-    }
+    } finally { setUploadCount(n => n - 1); }
   }
   async function removeUpload(name: string) {
     try {
@@ -222,6 +198,13 @@ function Workspace() {
     try { return localStorage.getItem('cse.dataset') || 'company'; } catch { return 'company'; }
   });
   const [meta, setMeta] = useState<Meta | null>(null);
+  const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  useEffect(() => {
+    if (!authChecked || (authConfig?.auth_required && !currentUser)) return;
+    api.uploads().then(setUploads).catch(() => {});
+  }, [authChecked, authConfig?.auth_required, currentUser]);
   const [metaError, setMetaError] = useState(false);
   const [serviceDisabled, setServiceDisabled] = useState<boolean | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -249,6 +232,7 @@ function Workspace() {
     if (!sessionId) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let reconnectTimer: ReturnType<typeof setInterval> | undefined;
     const apply = (snapshot: RemoteSession) => {
       if (!active) return;
       const next: Msg[] = [];
@@ -268,9 +252,9 @@ function Workspace() {
           running = true;
           next.push({ id: i * 2 + 1, role: 'pending', mode: message.request.mode, completed: Object.fromEntries(Object.entries(message.live).filter(([, v]) => v.response).map(([k, v]) => [k, v.response])) });
           for (const v of Object.values(message.live)) { tokens += v.total_tokens || v.response?.result.usage.total_tokens || 0; cost += v.total_cost_usd || v.response?.result.usage.total_cost_usd || 0; }
-          currentLive = Object.fromEntries(Object.entries(message.live).map(([system, v]) => [system, { stage: message.status === 'stopping' ? 'Stopping after the current operation' : v.name || 'Working', text: v.text || '', tokens: v.total_tokens || 0, cost: v.total_cost_usd || 0 }]));
+          currentLive = Object.fromEntries(Object.entries(message.live).map(([system, v]) => [system, { stage: message.status === 'stopping' ? 'Stopping after the current operation' : v.name || 'Working', text: v.text || '', tokens: v.total_tokens || 0, cost: v.total_cost_usd || 0, steps: v.steps || [] }]));
         } else {
-          next.push({ id: i * 2 + 1, role: 'error', text: message.status === 'queued' ? 'Queued — waiting for the current question' : message.status === 'cancelled' ? 'Search stopped' : 'Search interrupted or failed' });
+          next.push({ id: i * 2 + 1, role: 'error', text: message.status === 'queued' ? 'Queued — waiting for the current question' : message.status === 'cancelled' ? 'Search stopped' : 'Search interrupted or failed', steps: Object.entries(message.live).flatMap(([system, v]) => (v.steps || []).map(step => ({ ...step, id: `${system}-${step.id}` }))) });
         }
       }
       setMessages(next); setSession({ tokens, cost }); setLive(currentLive); setBusy(running);
@@ -280,7 +264,7 @@ function Workspace() {
     const events = new EventSource('/api/sessions/' + sessionId + '/events');
     const change = () => { if (!timer) timer = setTimeout(() => { timer = undefined; refresh(); }, 80); };
     events.addEventListener('snapshot', e => apply(JSON.parse((e as MessageEvent).data)));
-    for (const kind of ['queued', 'running', 'stage', 'usage', 'answer_delta', 'system_done', 'done', 'cancelled', 'error', 'stopping']) events.addEventListener(kind, change);
+    for (const kind of ['queued', 'running', 'stage', 'activity', 'usage', 'answer_delta', 'system_done', 'done', 'cancelled', 'error', 'stopping']) events.addEventListener(kind, change);
     events.addEventListener('presence', e => { const data = JSON.parse((e as MessageEvent).data); setPresence(data.connected.some((d: string) => d !== 'laptop' && d !== 'script')); });
     const notify = (e: Event) => {
       const event = e as MessageEvent;
@@ -293,13 +277,24 @@ function Workspace() {
     };
     events.addEventListener('memory', e => window.dispatchEvent(new CustomEvent('copythat-memory', { detail: JSON.parse((e as MessageEvent).data) })));
     events.addEventListener('notification', notify); events.addEventListener('device', notify);
-    events.onopen = () => setRemoteNote('');
-    events.onerror = () => { setRemoteNote('Reconnecting…'); void get('/api/remote/whoami').catch(() => location.reload()); };
-    return () => { active = false; clearTimeout(timer); events.close(); };
+    events.onopen = () => { setRemoteNote(''); clearInterval(reconnectTimer); reconnectTimer = undefined; };
+    events.onerror = () => {
+      setRemoteNote('Reconnecting…');
+      refresh();
+      if (!reconnectTimer) reconnectTimer = setInterval(refresh, 1500);
+      void get('/api/remote/whoami').catch(() => location.reload());
+    };
+    return () => { active = false; clearTimeout(timer); clearInterval(reconnectTimer); events.close(); };
   }, [sessionId]);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [pipelineOpen, setPipelineOpen] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [connectModalOpen, setConnectModalOpen] = useState(false);
+  useEffect(() => {
+    const connect = () => setConnectModalOpen(true);
+    window.addEventListener('copythat-connect-phone',connect);
+    return () => window.removeEventListener('copythat-connect-phone',connect);
+  }, []);
   const [selected, setSelected] = useState<AskResponse | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
   const [inspection, setInspection] = useState(0);
@@ -318,15 +313,30 @@ function Workspace() {
   const bottom = useRef<HTMLDivElement>(null);
   const sourceDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
+    Promise.all([
+      api.authConfig().catch(() => null),
+      api.authUser().catch(() => null),
+    ]).then(([config, auth]) => {
+      setAuthConfig(config);
+      if (auth?.authenticated && auth.user) {
+        setCurrentUser(auth.user);
+      }
+      setAuthChecked(true);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (authConfig?.auth_required && !currentUser) return;
     api
       .meta(dataset)
       .then((data) => {
         registerModelNames(data.jev_model, data.answer_model);
         setMeta(data);
+        setMetaError(false);
         setServiceDisabled(data.jev_disabled);
       })
       .catch(() => setMetaError(true));
-  }, [dataset]);
+  }, [dataset, currentUser, authConfig]);
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
@@ -397,6 +407,8 @@ function Workspace() {
   function renderAnswer(data: AskResponse, key: string | number) {
     const result = data.result,
       voted = votes[result.trace_id];
+    const serviceFailure = data.trace.some(event => event.type === 'llm_error');
+    const contextLimit = data.trace.some(event => event.type === 'context_limit');
     return (
       <motion.article
         layout
@@ -417,9 +429,11 @@ function Workspace() {
             ) : (
               <CircleHelp size={11} />
             )}
-            {OUTCOME[result.action].label}
+            {serviceFailure ? 'Answer service unavailable' : contextLimit ? 'Context limit exceeded' : OUTCOME[result.action].label}
           </span>
         </div>
+        {data.document && <p className="text-xs text-muted-foreground break-words">Using {data.document.name}</p>}
+        <ActivityLog steps={recordedActivity(data)} duration={result.latency_s} />
         <AnswerText
           text={result.answer}
           citations={result.citations}
@@ -434,7 +448,7 @@ function Workspace() {
         )}
         <AnswerMetrics data={data} />
         <button className="details-button" aria-label="Remember this answer" onClick={() => saveMemory(result.answer)}><Brain size={13} />Remember this</button>
-        {data.gold && (
+        {data.gold && !serviceFailure && !contextLimit && (
           <p className="gold-marker" role="status">
             {(data.gold.expected_action === result.action ||
               (data.gold.expected_action === "answered" &&
@@ -510,13 +524,31 @@ function Workspace() {
       collapsedWidth={640}
       expandedWidth={640}
       disabled={false}
-      submitDisabled={false}
+      submitDisabled={uploadCount > 0}
       value={draft}
       onChange={setDraft}
     />
   );
 
+  const handleLogout = async () => {
+    await api.logout().catch(() => {});
+    setCurrentUser(null);
+  };
+
   if (showSplash) return <SplashScreen dark={dark} onComplete={finishSplash} />;
+
+  if (authChecked && authConfig?.auth_required && !currentUser) {
+    return (
+      <LoginGate
+        dark={dark}
+        onToggleTheme={toggleTheme}
+        config={authConfig}
+        onLoginSuccess={(user) => {
+          setCurrentUser(user);
+        }}
+      />
+    );
+  }
 
   return (
     <MotionConfig reducedMotion="user">
@@ -524,148 +556,48 @@ function Workspace() {
         <a href="#main-content" className="skip-link">
           Skip to content
         </a>
-        <nav className="nav-rail" aria-label="Workspace navigation">
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              newChat();
-            }}
-            aria-label="CopyThat home"
-            className="brand-mark"
-          >
-            <Layers size={22} strokeWidth={1.6} />
-          </a>
-          <div className="rail-actions">
-            <button
-              className="rail-button active"
-              title="Assistant"
-              aria-label="Assistant"
-              onClick={() => {
-                sourceDialog.current?.close();
-                setSourcesOpen(false);
-              }}
-            >
-              <Sparkles size={19} />
-            </button>
-            <button
-              className="rail-button"
-              title="New chat"
-              aria-label="New chat"
-              disabled={busy}
-              onClick={newChat}
-            >
-              <SquarePen size={19} />
-            </button>
-            <button
-              className="rail-button"
-              title="Knowledge sources"
-              aria-label="Knowledge sources"
-              onClick={() => setSourcesOpen(true)}
-            >
-              <BookOpen size={19} />
-            </button>
-          </div>
-          <button
-            className="rail-button mt-auto"
-            aria-label="Toggle theme"
-            title="Toggle theme"
-            onClick={toggleTheme}
-          >
-            {dark ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
-          <div className="workspace-avatar" title="Team workspace">
-            CE
-          </div>
-        </nav>
         <div className="workspace-frame">
           <div className="chat-workspace">
             <header className="app-header">
-              <div className="header-brand">
-                <span className="mobile-brand">
-                  <Layers size={19} />
-                </span>
-                <span>CopyThat</span>
-                <ChevronRight size={13} className="breadcrumb-arrow" />
-                <span className="header-section">Assistant</span>
-              </div>
-              <ModeSwitch mode={mode} onChange={changeMode} />
-                <select aria-label="Dataset" value={dataset} disabled={busy} onChange={e => {
-                  newChat(); setDataset(e.target.value);
-                  try { localStorage.setItem('cse.dataset', e.target.value); } catch { /* storage unavailable */ }
-                }}>
-                  {(meta?.datasets || [{id:'company',label:'Company'}, {id:'kafka',label:'Apache Kafka (real)'}]).map(d => <option key={d.id} value={d.id}>{d.label}</option>)}
-                </select>
-                <span className="text-xs text-muted-foreground">{meta?.record_count?.toLocaleString()} records</span>
-                <button className="upload-button" onClick={() => setSourcesOpen(true)}><BookOpen size={13} />Sources</button>
-                <button className="upload-button" onClick={() => setMemoryOpen(true)}><Brain size={13} />Memory</button>
-                <label className="upload-button" title="Upload documents or images (PDF, Word, text, Markdown, CSV, JSON, PNG, JPG, WebP)">
-                  <Paperclip size={13} />
-                  {uploads.length ? `${uploads.length} doc${uploads.length > 1 ? "s" : ""}` : "Upload"}
-                  <input type="file" multiple hidden accept=".pdf,.docx,.txt,.md,.csv,.json,.log,.png,.jpg,.jpeg,.webp"
-                    onChange={(e) => { onUpload(e.target.files); e.target.value = ""; }} />
-                </label>
-              <div className="header-actions">
-                <span className="session-usage" aria-label="Session usage" data-tokens={session.tokens} title="Conversation total; New chat resets it">
-                  {session.tokens.toLocaleString("en-US")} tokens · {formatCost(session.cost)}
-                </span>
-                <span
-                  className={cn("service-status", limited && "limited")}
-                  role="status"
-                >
-                  <span />
-                  {status}
-                </span>
-                <span className="header-divider" />
-                <button
-                  className="icon-button"
-                  onClick={newChat}
-                  disabled={busy}
-                  aria-label="Start new chat"
-                  title="New chat"
-                >
-                  <Plus size={18} />
-                </button>
-                <button
-                  className="icon-button"
-                  onClick={() => setConnectModalOpen(true)}
-                  aria-label="Connect phone"
-                  title="Connect phone (QR code / mobile link)"
-                >
-                  <Smartphone size={17} />
-                </button>
-                <button
-                  className="icon-button mobile-theme"
-                  onClick={toggleTheme}
-                  aria-label="Toggle theme"
-                >
-                  {dark ? <Sun size={17} /> : <Moon size={17} />}
-                </button>
-                <button
-                  className={cn("icon-button", panelOpen && "selected")}
-                  onClick={() => setPanelOpen((o) => !o)}
-                  disabled={!selected}
-                  aria-label="Toggle details panel"
-                  title="Answer details"
-                >
-                  <PanelRight size={17} />
-                </button>
-              </div>
+              <div className="header-brand"><span className="workspace-logo"><Layers size={20}/></span><span>CopyThat</span></div>
+              <nav className="header-actions" aria-label="Workspace navigation">
+                <button className="upload-button" onClick={() => setSourcesOpen(true)}><BookOpen size={15}/>MCP Servers</button>
+                <button className="upload-button" aria-label="Pipeline visualizer" onClick={() => setPipelineOpen(true)}><Layers size={15}/><span>Pipeline</span></button>
+                <button className="upload-button" onClick={() => setMemoryOpen(true)}><Brain size={15}/>Memory</button>
+                <WorkspaceAccount user={currentUser} dark={dark} onToggleTheme={toggleTheme} onLogout={handleLogout}/>
+              </nav>
             </header>
+            <section className="workspace-options" aria-label="Question settings">
+              <ModeSwitch mode={mode} onChange={changeMode}/>
+              <label className="dataset-picker"><span>Dataset</span><select aria-label="Dataset" value={dataset} disabled={busy} onChange={e => {
+                newChat(); setDataset(e.target.value);
+                try { localStorage.setItem('cse.dataset',e.target.value); } catch { /* storage unavailable */ }
+              }}>{(meta?.datasets || [{id:'company',label:'Company'}, {id:'kafka',label:'Apache Kafka (real)'}]).map(d => <option key={d.id} value={d.id}>{d.label}</option>)}</select></label>
+              <span className="workspace-record-count">{meta?.record_count?.toLocaleString() || '—'} records</span>
+              <div className="workspace-health">
+                <span className="session-usage" aria-label="Session usage" data-tokens={session.tokens} title="Conversation total">
+                  {session.tokens.toLocaleString('en-US')} tokens · {formatCost(session.cost)}
+                </span>
+                <span className={cn('service-status',limited && 'limited')} role="status" title={limited ? 'Some services are unavailable' : 'Service connection'}><span/>{status}</span>
+                <div id="workspace-device-controls" className="workspace-device-controls"/>
+              </div>
+            </section>
             <div className="remote-session-bar">
+              {busy ? <button className="new-conversation-button" onClick={() => void remotePost('/api/sessions/' + sessionId + '/stop', {}).catch(() => setRemoteNote('Could not stop search'))}>Stop</button>
+                : <button className="new-conversation-button" onClick={newChat} aria-label="New chat"><SquarePen size={15}/>New chat</button>}
               <label>Conversation <select aria-label="Conversation" value={sessionId} onChange={e => setSessionId(e.target.value)}><option value="" disabled>Choose conversation</option>{sessionList.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}</select></label>
-              <span role="status">{presence ? 'Phone connected' : 'Laptop session'} {remoteNote}</span>
-              {busy && <button onClick={() => void remotePost('/api/sessions/' + sessionId + '/stop', {}).catch(() => setRemoteNote('Could not stop search'))}>Stop</button>}
+              {(presence || remoteNote) && <span role="status">{presence ? 'Phone connected' : ''} {remoteNote}</span>}
+
             </div>
             {(uploads.length > 0 || uploadNote) && (
               <div className="upload-strip" aria-live="polite">
                 {uploads.map((u) => (
                   <span key={u.name} className="upload-chip">
-                    <Paperclip size={11} />{u.name}
+                    <Paperclip size={11} /><span className="upload-file-name">{u.name}</span>
                     <button aria-label={`Remove ${u.name}`} onClick={() => removeUpload(u.name)}><XIcon size={11} /></button>
                   </span>
                 ))}
-                {uploadNote && <span className="upload-note">{uploadNote}</span>}
+                {uploadNote && <span className="upload-note" role="status">{uploadNote}</span>}
               </div>
             )}
             {empty ? (
@@ -736,45 +668,7 @@ function Workspace() {
                     )}
                   </section>
                 </div>
-                <footer className="welcome-footer">
-                  <span className="footer-label">
-                    A single place for your team’s knowledge
-                  </span>
-                  <button
-                    className="source-strip"
-                    onClick={() => setSourcesOpen(true)}
-                    aria-label="View connected knowledge sources"
-                  >
-                    {(
-                      meta?.sources ?? [
-                        { name: "docs", description: "Documents" },
-                        {
-                          name: "conversations",
-                          description: "Team conversations",
-                        },
-                        { name: "tickets", description: "Issue tracker" },
-                      ]
-                    ).map((source, i) => {
-                      const Icon = SOURCE_ICONS[i % 3];
-                      return (
-                        <span
-                          key={source.name}
-                          title={displayText(source.description)}
-                        >
-                          <Icon size={13} />
-                          {SOURCE_LABELS[source.name] ??
-                            displayText(source.name)}
-                          <span
-                            className={cn(
-                              "source-dot",
-                              !meta && "disconnected",
-                            )}
-                          />
-                        </span>
-                      );
-                    })}
-                  </button>
-                </footer>
+                <footer className="welcome-footer"><span className="footer-label">Answers grounded in your selected context</span></footer>
               </main>
             ) : (
               <>
@@ -789,11 +683,6 @@ function Workspace() {
                       ) && "has-compare",
                     )}
                   >
-                    <div className="conversation-start">
-                      <span />
-                      New conversation
-                      <span />
-                    </div>
                     {messages.map((message) => {
                       if (message.role === "user")
                         return (
@@ -827,7 +716,7 @@ function Workspace() {
                             role="status"
                           >
                             <CircleHelp size={16} />
-                            <p>{message.text}</p>
+                            <div className="min-w-0 flex-1"><p>{message.text}</p><ActivityLog steps={message.steps || []} /></div>
                           </div>
                         );
                       if (message.role === "comparison")
@@ -883,6 +772,9 @@ function Workspace() {
             )}
           </AnimatePresence>
         </div>
+        {pipelineOpen && <Suspense fallback={null}><PipelineVisualizer data={selected}
+          live={busy ? { steps: (live.engine || live.long_context || live.llm_sql)?.steps || [], question: messages.filter(m => m.role === 'user').at(-1)?.text || '', mode: live.engine ? 'engine' : 'long_context' } : undefined}
+          onClose={() => setPipelineOpen(false)} /></Suspense>}
         <dialog
           ref={sourceDialog}
           className="sources-dialog"
@@ -900,42 +792,22 @@ function Workspace() {
                 id="sources-title"
                 className="text-xl font-medium tracking-tight"
               >
-                Connected knowledge
+                MCP Servers
               </h2>
             </div>
             <button
               className="icon-button"
-              aria-label="Close sources"
+              aria-label="Close MCP servers"
               onClick={() => setSourcesOpen(false)}
             >
               <X size={18} />
             </button>
           </div>
           <p className="mt-3 mb-6 text-sm text-muted-foreground">
-            The right context starts with the right sources.
+            Connect accounts, browse projects, and choose the context to use.
           </p>
-          {meta?.sources.filter(source => !source.record_types?.includes('mcp') && source.name !== 'uploads').map((source, i) => {
-            const Icon = SOURCE_ICONS[i % 3];
-            return (
-              <div className="source-card" key={source.name}>
-                <Icon size={18} />
-                <div>
-                  <h3>
-                    {SOURCE_LABELS[source.name] ?? displayText(source.name)}
-                  </h3>
-                  <p>{displayText(source.description)}</p>
-                </div>
-                <span className="source-dot" aria-label="Available" />
-              </div>
-            );
-          })}
-          {uploads.map(u => <div className="source-card" key={u.name}><Paperclip size={18} /><div><h3>{u.name}</h3><p>{u.chunks} uploaded chunks</p></div><span className="source-dot" /></div>)}
           <McpSourcesPanel onChange={() => { api.meta(dataset).then(setMeta).catch(() => {}); }} />
-          {!meta && (
-            <p className="text-sm text-muted-foreground">
-              Sources are unavailable. Refresh to reconnect.
-            </p>
-          )}
+
         </dialog>
         {memoryNote && <div className="memory-toast" role="status">{memoryNote}</div>}
         {memoryOpen && <MemoryPanel onClose={() => setMemoryOpen(false)} />}

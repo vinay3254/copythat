@@ -29,23 +29,48 @@ export function ModeSwitch({
 }) {
   return (
     <div className="mode-switch" role="group" aria-label="Answer mode">
-      {(["long_context", "engine", "compare"] as Mode[]).map((value) => (
-        <button
-          key={value}
-          aria-pressed={mode === value}
-          onClick={() => onChange(value)}
-        >
-          {mode === value && (
-            <motion.span
-              className="mode-thumb"
-              layoutId="mode-thumb"
-              transition={SPRING}
-            />
-          )}
-          <span className="hidden sm:inline">{MODE_LABELS[value]}</span>
-          <span className="inline sm:hidden">{SHORT_MODE_LABELS[value]}</span>
-        </button>
-      ))}
+      {(["long_context", "engine", "compare"] as Mode[]).map((value) => {
+        const isSelected = mode === value;
+        return (
+          <button
+            key={value}
+            aria-pressed={isSelected}
+            onClick={() => onChange(value)}
+            style={{
+              position: "relative",
+              color: isSelected ? "var(--primary-foreground)" : "var(--foreground)",
+            }}
+          >
+            {isSelected && (
+              <motion.span
+                className="mode-thumb"
+                layoutId="mode-thumb"
+                transition={SPRING}
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  backgroundColor: "var(--primary)",
+                  borderRadius: "7px",
+                  zIndex: 1,
+                  pointerEvents: "none",
+                }}
+              />
+            )}
+            <span
+              className="hidden sm:inline"
+              style={{ position: "relative", zIndex: 2 }}
+            >
+              {MODE_LABELS[value]}
+            </span>
+            <span
+              className="inline sm:hidden"
+              style={{ position: "relative", zIndex: 2 }}
+            >
+              {SHORT_MODE_LABELS[value]}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }

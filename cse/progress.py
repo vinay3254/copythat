@@ -1,5 +1,6 @@
 """Request-local progress and timings; no counters or callbacks on shared clients."""
 from contextvars import ContextVar
+from contextlib import contextmanager
 from functools import wraps
 import time
 
@@ -20,6 +21,7 @@ class Progress:
         self.usage = Usage()
         self.latency = dict(decisions=0.0, retrieval=0.0, answer=0.0)
         self.deltas = 0
+        self.step_count = 0
 
     def emit(self, event, payload):
         if self.callback:
@@ -32,6 +34,52 @@ def emit(event, **payload):
         if event == 'answer_delta':
             progress.deltas += 1
         progress.emit(event, payload)
+
+
+@contextmanager
+def activity(name, detail=''):
+    """Publish observable operations, with no model prompts or reasoning."""
+    progress = _current.get()
+    step = dict(name=name, detail=detail)
+    if progress is None:
+        yield step
+        return
+    progress.step_count += 1
+    step.update(id=f's{progress.step_count}', status='running', started_at=time.time())
+    started = time.perf_counter()
+    emit('stage', name=name)
+    emit('activity', step=dict(step))
+    try:
+        yield step
+    except Exception:
+        step.update(status='error', detail='Operation could not finish.')
+        raise
+    else:
+        if step['status'] == 'running':
+            step['status'] = 'done'
+    finally:
+        step['duration_s'] = round(time.perf_counter() - started, 3)
+        emit('activity', step=dict(step))
+
+
+def operation_summary(name, purpose, output):
+    if name == 'search':
+        return f'{len(output)} records returned.'
+    if name == 'decide' and isinstance(output, dict):
+        if purpose in ('routing', 'rank_sources'):
+            sources = [(key[4:], value.get('noul')) for key, value in output.items() if key.startswith('src_')]
+            ranked = sorted(((source, p) for source, p in sources if isinstance(p, (int, float))), key=lambda item: item[1], reverse=True)
+            return 'Source usefulness: ' + ', '.join(f'{source} {p:.0%}' for source, p in ranked) + '.'
+        if 'sufficient' in output:
+            return f"Evidence sufficiency: {output['sufficient'].get('noul', 0):.0%}."
+        if 'ambiguous' in output:
+            return f"Question ambiguity: {output['ambiguous'].get('noul', 0):.0%}."
+        return f'{len(output)} checks completed.'
+    if name == 'answer':
+        return f'Answer drafted with {len(output[1])} citations.' if isinstance(output, tuple) and len(output) > 1 else 'Answer draft received.'
+    if name == 'clarify':
+        return 'Clarifying question prepared.'
+    return 'Model response received.'
 
 
 def latency_breakdown():
@@ -73,12 +121,18 @@ class Observed:
             if progress is None:
                 return value(*args, **kwargs)
             purpose = (kwargs.get('purpose') or (args[3] if len(args) > 3 else name)) if name == 'decide' else name
-            emit('stage', name='Searching sources' if name == 'search' else STAGES.get(purpose, 'Scoring evidence'))
+            label = f'Searching {args[0] if args else kwargs.get("source", "sources")}' if name == 'search' else STAGES.get(purpose, 'Scoring evidence')
+            if name == 'chat':
+                label = 'Reading supplied context' if self.kind == 'answer' and purpose == 'chat' and len(args) > 0 and 'Records:\n' in str(args[0][-1].get('content', '')) else 'Planning database query or answer'
             before = snapshot(self.client)
             delta_count = progress.deltas
             start = time.perf_counter()
             try:
-                output = value(*args, **kwargs)
+                with activity(label, 'Read-only source search.' if name == 'search' else '') as step:
+                    output = value(*args, **kwargs)
+                    step['detail'] = operation_summary(name, purpose, output)
+                    if (name == 'answer' and not output[0]) or (name in ('chat', 'clarify') and not output):
+                        step.update(status='error', detail='Answer service returned no response. Check its connection and retry.')
             finally:
                 key = {'decision': 'decisions', 'answer': 'answer', 'retrieval': 'retrieval'}[self.kind]
                 progress.latency[key] += time.perf_counter() - start

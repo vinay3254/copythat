@@ -11,6 +11,8 @@ data/raw/
 data/kafka.db
 data/company_large.db
 reports/uploads.db
+reports/auth.db
+*.db
 mcp_sources.json
 mcp_sources.tmp
 
@@ -22,3 +24,4 @@ reports/remote/
 
 reports/memory.db*
 .playwright-mcp/
+mcp_repo_cache/

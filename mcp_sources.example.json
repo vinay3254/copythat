@@ -213,5 +213,23 @@
     "query_arg": "query",
     "readme": "https://github.com/isaacphi/mcp-gdrive/blob/main/README.md",
     "note": "Requires prior interactive OAuth setup and gcp-oauth.keys.json in GDRIVE_CREDS_DIR. Search returns file metadata."
+  },
+  {
+    "name": "supabase",
+    "description": "Supabase database tables, columns, relationships and schema metadata for the selected project",
+    "transport": "http",
+    "url": "https://mcp.supabase.com/mcp?project_ref=${SUPABASE_PROJECT_REF}&read_only=true&features=database",
+    "headers": {
+      "Authorization": "Bearer ${SUPABASE_ACCESS_TOKEN}"
+    },
+    "enabled": false,
+    "search_tool": "list_tables",
+    "extra_args": {
+      "schemas": [
+        "public"
+      ]
+    },
+    "readme": "https://supabase.com/docs/guides/ai-tools/mcp",
+    "note": "Project-scoped read-only schema access. Natural-language SQL execution is not enabled."
   }
 ]

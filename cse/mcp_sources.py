@@ -14,7 +14,7 @@ from collections import ChainMap
 from contextlib import AsyncExitStack, asynccontextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from dotenv import dotenv_values
 from mcp import Client, StdioServerParameters
@@ -73,6 +73,7 @@ def _secret_values(config):
     for key in ('path', 'repo_path'):
         path_names.update(VAR.findall(str(config.get('extra_args', {}).get(key, ''))))
     names.update(set(VAR.findall(json.dumps(config.get('args', [])))) - path_names)
+    names.update(VAR.findall(str(config.get('query_prefix', ''))))
     return [str(values[key]) for key in names if values.get(key) and len(str(values[key])) >= 4]
 
 
@@ -90,7 +91,8 @@ def _redact(value, secrets):
 
 def safe_tool(tool):
     annotations = tool.annotations
-    return not WRITE.search(tool.name) and not (annotations and annotations.read_only_hint is False)
+    readonly_commit = tool.name in ('get_commit','list_commits','search_commits') and annotations and annotations.read_only_hint is True
+    return (not WRITE.search(tool.name) or bool(readonly_commit)) and not (annotations and annotations.read_only_hint is False)
 
 
 def select_tool(tools, config):
@@ -118,12 +120,12 @@ def fill_arguments(tool, query, k, config):
     key = config.get('query_arg')
     if key and key not in props:
         raise ValueError('query_arg is not in the tool schema')
-    if not key:
+    if not key and not ('query_arg' in config and config['query_arg'] is None):
         key = next((p for p in strings if p in required and named(p)), None)
         key = key or next((p for p in strings if named(p)), None)
         key = key or next((p for p in strings if p not in args), None)
     if key:
-        args[key] = query
+        args[key] = config.get('query_prefix', '') + query
     for p, info in props.items():
         if p.lower() in ('k', 'limit', 'count', 'max_count', 'max_results', 'per_page', 'perpage', 'pagesize', 'page_size', 'maxcount', 'maxresults', 'max_items', 'maxitems', 'top', 'first') and (has_type(info, 'integer') or has_type(info, 'number')):
             args[p] = min(max(1, k), MAX_ROWS, info.get('maximum', MAX_ROWS))
@@ -262,7 +264,21 @@ class McpAdapter:
                         self.tool = select_tool(self.tools, self.config)
                         events.append(self._event('list_tools', {}, len(self.tools), start))
                     self.connected = True
-                if self.config.get('adapter') == 'filesystem':
+                if action == 'read':
+                    data = await self._call(client, query['tool'], query['args'], events)
+                    self.last_error = None
+                    if not future.done(): future.set_result((data, events))
+                    continue
+                if self.config.get('adapter') == 'gdrive_file':
+                    data = await self._call(client, 'gdrive_read_file', self.config['extra_args'], events)
+                    from cse.mcp_selection import readable_drive_text
+                    text = readable_drive_text(data)[:MAX_RESULT]
+                    fid = self.config['extra_args']['fileId']
+                    documents = []
+                    for n, chunk in enumerate(chunk_text(text, 3000)):
+                        documents.extend(map_result([{'id':f'{fid}:{n}', 'text':chunk, 'url':f'https://drive.google.com/file/d/{fid}/view'}],self.config,1))
+                    rows = (BM25Index(documents).search(query,k) or documents[:k]) if documents else []
+                elif self.config.get('adapter') == 'filesystem':
                     async with asyncio.timeout(min(self.timeout * 2, max(0, self.deadline - time.monotonic()))):
                         rows = await self._filesystem(client, query, k, events)
                 else:
@@ -318,7 +334,14 @@ class McpAdapter:
                 raise ValueError('MCP tool returned an error')
             data = result.structured_content
             if data is None:
-                data = '\n'.join(c.text[:MAX_RESULT] for c in result.content if hasattr(c, 'text'))[:MAX_RESULT]
+                parts = []
+                for content in result.content:
+                    text = getattr(content, 'text', None)
+                    if text is None:
+                        text = getattr(getattr(content, 'resource', None), 'text', None)
+                    if isinstance(text, str):
+                        parts.append(text[:MAX_RESULT])
+                data = '\n'.join(parts)[:MAX_RESULT]
             data = _redact(data, _secret_values(self.config))
             if len(json.dumps(data, default=str)) > MAX_RESULT:
                 if isinstance(data, str):
@@ -373,12 +396,12 @@ class McpAdapter:
                 rows.extend(map_result([{'id': f'{path}:{n}', 'text': chunk, 'url': Path(path).as_uri()}], self.config, 1))
         return BM25Index(rows).search(query, k) if rows else []
 
-    def search(self, query, k, wait_timeout=None):
+    def _request(self, action, query, k, wait_timeout=None):
         wait_timeout = self.timeout * 4 + 1 if wait_timeout is None else wait_timeout
         deadline = time.monotonic() + wait_timeout
         async def submit():
             future = self.loop.create_future()
-            await self.queue.put(('search', query, k, future, deadline))
+            await self.queue.put((action, query, k, future, deadline))
             return await future
         # Filesystem retrieval may make several bounded calls; the total is bounded too.
         job = asyncio.run_coroutine_threadsafe(submit(), self.loop)
@@ -388,6 +411,15 @@ class McpAdapter:
             job.cancel()
             self.last_error = 'MCP request deadline exceeded'
             return [], [dict(server=self.config['name'], tool='connect', args={}, rows=0, ms=0, error='MCP request deadline exceeded')]
+
+    def search(self, query, k, wait_timeout=None):
+        return self._request('search', query, k, wait_timeout)
+
+    def read(self, tool, args):
+        data, events = self._request('read', {'tool':tool,'args':args}, 0)
+        if any(event.get('error') for event in events):
+            raise ValueError('MCP account listing unavailable. Check connection and account access.')
+        return data
 
     def close(self):
         async def stop():
@@ -410,6 +442,8 @@ class McpSourceRegistry:
         self.adapters = {}
         self.records = {}
         self.load()
+        from cse.github_repos import RepositoryImports
+        self.repositories = RepositoryImports(self)
 
     def load(self):
         if self.path.exists():
@@ -423,7 +457,7 @@ class McpSourceRegistry:
     def validate(self, entry):
         if not isinstance(entry, dict):
             raise ValueError('source must be an object')
-        entry = {k: copy.deepcopy(v) for k, v in entry.items() if k not in ('variables', 'status', 'connected', 'tool_used', 'last_error')}
+        entry = {k: copy.deepcopy(v) for k, v in entry.items() if k not in ('variables', 'status', 'connected', 'tool_used', 'last_error', 'selection')}
         if not isinstance(entry.get('name'), str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,59}', entry['name']):
             raise ValueError('name must be a short alphanumeric server name')
         if entry['name'] in ('uploads', 'docs', 'tickets', 'conversations', 'people', 'projects', 'mailing_lists', 'kips', 'ticket_comments'):
@@ -433,6 +467,8 @@ class McpSourceRegistry:
         if not isinstance(entry.get('enabled', True), bool):
             raise ValueError('enabled must be boolean')
         entry.setdefault('enabled', True)
+        if not isinstance(entry.get('query_prefix', ''), str):
+            raise ValueError('query_prefix must be a string')
         if entry.get('transport') == 'stdio':
             command = entry.get('command', '')
             if command not in ('npx', 'uvx', 'docker', 'node', 'python') and not (isinstance(command, str) and Path(command).is_absolute() and entry.get('confirmed_absolute_command') is True):
@@ -441,8 +477,18 @@ class McpSourceRegistry:
                 raise ValueError('args must be a list of strings')
         elif entry.get('transport') == 'http':
             url = urlsplit(entry.get('url', ''))
-            if url.scheme not in ('http', 'https') or not url.hostname or url.username or url.password or url.query or url.fragment:
-                raise ValueError('url must be http(s) without credentials, query or fragment')
+            if url.scheme not in ('http', 'https') or not url.hostname or url.username or url.password or url.fragment:
+                raise ValueError('url must be http(s) without credentials or fragment')
+            if url.query:
+                pairs = parse_qsl(url.query, keep_blank_values=True)
+                options = dict(pairs)
+                scoped_supabase = (url.scheme == 'https' and url.hostname == 'mcp.supabase.com' and url.path == '/mcp'
+                    and len(options) == len(pairs) and set(options) <= {'project_ref', 'read_only', 'features'}
+                    and options.get('read_only') == 'true'
+                    and (re.fullmatch(r'[a-z0-9]{20}', options.get('project_ref', '')) or options.get('project_ref') == '${SUPABASE_PROJECT_REF}')
+                    and set(options.get('features', 'database').split(',')) <= {'database', 'docs', 'debugging'})
+                if not scoped_supabase:
+                    raise ValueError('URL query is supported only for project-scoped, read-only Supabase endpoints; credentials belong in headers')
         else:
             raise ValueError('transport must be stdio or http')
         for key in ('env', 'headers', 'extra_args', 'field_map'):
@@ -469,7 +515,7 @@ class McpSourceRegistry:
             raise ValueError('field_map values must be dotted field paths')
         if not isinstance(entry.get('authority_prior', .7), (int, float)) or not 0 <= entry.get('authority_prior', .7) <= 1:
             raise ValueError('authority_prior must be between zero and one')
-        if entry.get('adapter') not in (None, 'filesystem'):
+        if entry.get('adapter') not in (None, 'filesystem', 'github_repository', 'gdrive_file'):
             raise ValueError('unsupported adapter')
         return entry
 
@@ -493,6 +539,9 @@ class McpSourceRegistry:
         with self.lock:
             if name not in self.entries:
                 raise ValueError('Unknown MCP source')
+            self.repositories.remove(name)
+            for rid in [rid for rid, record in self.records.items() if record.source == name]:
+                del self.records[rid]
             adapter = self.adapters.pop(name, None)
             if adapter:
                 adapter.close()
@@ -522,22 +571,32 @@ class McpSourceRegistry:
                 variables = sorted(set(VAR.findall(json.dumps(entry))))
                 missing = [v for v in variables if not values.get(v)]
                 adapter = self.adapters.get(name)
+                repository = self.repositories.status(name)
+                from cse.mcp_selection import selection_for
+                selection = selection_for(entry)
                 out.append({**entry, 'variables': {v: bool(values.get(v)) for v in variables},
-                            'status': 'needs token' if missing else 'disabled' if not entry['enabled'] else 'connected' if adapter and adapter.connected else 'error' if adapter and adapter.last_error else 'ready',
+                            'status': 'needs token' if missing else 'disabled' if not entry['enabled'] else 'indexed' if entry.get('adapter') == 'github_repository' and self.repositories.snapshot(name) else 'connected' if adapter and adapter.connected else 'error' if adapter and adapter.last_error else 'ready',
                             'connected': bool(adapter and adapter.connected), 'tool_used': adapter.tool.name if adapter and adapter.tool else None,
-                            'last_error': adapter.last_error if adapter else None})
+                            'last_error': adapter.last_error if adapter else None,
+                            'repository': repository or entry.get('repository'), 'selection': selection})
             return out
 
     def _retrieve(self, name, query, k):
         with self.lock:
             if name not in self.entries:
                 raise ValueError('Unknown MCP source')
-            adapter = self.adapter(name)
-        rows, events = adapter.search(query, min(max(k, 0), MAX_ROWS))
+            cached = self.entries[name].get('adapter') == 'github_repository'
+            adapter = None if cached else self.adapter(name)
+        if cached:
+            start = time.monotonic()
+            rows = self.repositories.search(name, query, min(max(k, 0), MAX_ROWS))
+            events = [dict(server=name, tool='repository_cache_search', args={'query':query}, rows=len(rows), ms=round((time.monotonic()-start)*1000,2), error=None, cached=True)]
+        else:
+            rows, events = adapter.search(query, min(max(k, 0), MAX_ROWS))
         trace = TRACE.get()
         if trace:
             for event in events:
-                trace.add('mcp_call', **event)
+                trace.add('repository_search' if event.get('cached') else 'mcp_call', **event)
         with self.lock:
             self.records.update({r.id: r for r in rows})
         return adapter, rows, events
@@ -548,8 +607,8 @@ class McpSourceRegistry:
     def test(self, name, query='context'):
         adapter, rows, events = self._retrieve(name, query, 3)
         error = next((event['error'] for event in events if event.get('error')), None)
-        return dict(ok=error is None, tools=[t.name for t in adapter.tools],
-                    tool_used=adapter.tool.name if adapter.tool else None,
+        return dict(ok=error is None, tools=[t.name for t in adapter.tools] if adapter else ['get_file_contents','list_commits'],
+                    tool_used=(adapter.tool.name if adapter.tool else None) if adapter else 'repository_cache_search',
                     preview=[r.model_dump(mode='json') for r in rows[:3]], error=error)
 
     def close(self):

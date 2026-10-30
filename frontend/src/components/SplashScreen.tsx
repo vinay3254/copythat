@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { ArrowRight } from "lucide-react";
 import { CopyThatLogo } from "@/components/CopyThatLogo";
 
 interface SplashScreenProps {
@@ -26,7 +25,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
   }, [onComplete]);
 
   return (
-    <section className="splash-screen" aria-label="CopyThat introduction">
+    <section className="splash-screen" aria-label="CopyThat introduction" onClick={onComplete}>
       <div className="splash-stage">
         <div className="splash-reveal" role="img" aria-label="CopyThat">
           <CopyThatLogo className="splash-logo" role="presentation" aria-hidden="true" />
@@ -40,9 +39,6 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
         </div>
         <p className="splash-subtitle">The right context. Clearer answers.</p>
       </div>
-      <button className="splash-skip" onClick={onComplete} aria-label="Skip introduction">
-        Skip <ArrowRight size={16} aria-hidden="true" />
-      </button>
     </section>
   );
 }

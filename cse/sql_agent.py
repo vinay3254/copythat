@@ -9,7 +9,7 @@ import time
 from cse.connectors.sqlite import SQLiteConnector
 from cse.llm import parse_citations
 from cse.trace import Trace
-from cse.progress import observe_client, observe_run, latency_breakdown, emit, add_latency
+from cse.progress import observe_client, observe_run, latency_breakdown, emit, add_latency, activity
 from cse.usage import snapshot, usage_delta
 from cse.types import Result
 
@@ -119,7 +119,11 @@ class SQLAgent:
                     break
                 query = reply[4:].strip() if reply.startswith('SQL:') else reply
                 t_query = time.perf_counter()
-                out = self.execute(query)
+                with activity('Running read-only SQL', query[:2000]) as step:
+                    out = self.execute(query)
+                    step['detail'] = f"{out['query'][:2000]}\n{len(out['rows'])} rows returned."
+                    if out['error']:
+                        step.update(status='error', detail='Database query could not run.')
                 add_latency("retrieval", time.perf_counter() - t_query)
                 calls += 1
                 trace.add('sql', **out)

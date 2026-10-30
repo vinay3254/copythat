@@ -19,9 +19,9 @@ test('Sources manages presets, environment references and server lifecycle', asy
   });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Sources', exact: true }).click();
+  await page.getByRole('button', { name: 'MCP Servers', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'Add source', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Add server', exact: true }).click();
   await dialog.getByRole('combobox', { name: 'Preset', exact: true }).selectOption('github');
   await expect(dialog.getByText('GITHUB_PERSONAL_ACCESS_TOKEN: not set', { exact: true })).toBeVisible();
   const env = dialog.getByLabel('Environment: server variable → process variable name');
@@ -31,6 +31,7 @@ test('Sources manages presets, environment references and server lifecycle', asy
   expect(sources).toHaveLength(0);
   await env.fill('{"GITHUB_PERSONAL_ACCESS_TOKEN":"GITHUB_PERSONAL_ACCESS_TOKEN"}');
   await dialog.getByRole('button', { name: 'Save source' }).click();
+  await dialog.getByText('Manage connection', { exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Enable', exact: true })).toBeVisible();
   expect(sources[0].env.GITHUB_PERSONAL_ACCESS_TOKEN).toBe('${GITHUB_PERSONAL_ACCESS_TOKEN}');
   await dialog.getByRole('button', { name: 'Test', exact: true }).click();

@@ -17,7 +17,7 @@ import zipfile
 from collections.abc import Mapping
 from pathlib import Path
 
-from cse.search import tokenize
+from cse.search import BM25Index, tokenize
 from cse.types import Record, Source
 
 IMAGES = {".png", ".jpg", ".jpeg", ".webp"}
@@ -74,21 +74,54 @@ def normalize_image(data: bytes) -> bytes:
     return out.getvalue()
 
 
-def read_scanned_pdf(data: bytes, transcribe, max_pages: int = 30) -> list[str]:
-    """Pages of a PDF without a text layer (a scan or "print to PDF"), read by the vision model."""
+def local_ocr(data: bytes) -> str:
+    """Read text locally when Tesseract is installed; no provider credentials needed."""
+    import subprocess
+    try:
+        result = subprocess.run(['tesseract', 'stdin', 'stdout', '-l', 'eng'], input=data,
+                                capture_output=True, check=True, timeout=45)
+        return result.stdout.decode('utf-8', 'replace').strip()
+    except (OSError, subprocess.SubprocessError):
+        return ''
+
+
+def read_scanned_pdf(data: bytes, transcribe=None, max_pages: int = 30) -> list[str]:
+    """Preserve native text; OCR scanned pages locally, with optional vision fallback."""
     import subprocess
     import tempfile
+    from pypdf import PdfReader
+
+    try:
+        texts = [(page.extract_text() or '').strip() for page in PdfReader(io.BytesIO(data)).pages]
+    except Exception as exc:
+        raise ValueError('could not read PDF; check that it is valid and not password-protected') from exc
+    if all(texts):
+        return texts
+    if len(texts) > max_pages:
+        raise ValueError(f'scanned PDFs support up to {max_pages} pages; split this PDF before uploading')
 
     with tempfile.TemporaryDirectory() as tmp:
         pdf = Path(tmp, "in.pdf")
         pdf.write_bytes(data)
         try:
-            subprocess.run(["pdftoppm", "-png", "-r", "110", "-l", str(max_pages), str(pdf), str(Path(tmp, "p"))],
+            subprocess.run(["pdftoppm", "-png", "-r", "160", "-l", str(max_pages), str(pdf), str(Path(tmp, "p"))],
                            check=True, capture_output=True, timeout=120)
         except (OSError, subprocess.SubprocessError) as exc:
-            raise ValueError("this PDF has no text layer and its pages could not be rendered") from exc
-        pages = sorted(Path(tmp).glob("p-*.png"))
-        return [transcribe(base64.b64encode(normalize_image(page.read_bytes())).decode()) or "" for page in pages]
+            raise ValueError('scanned PDF rendering is unavailable; install Poppler (pdftoppm) and retry') from exc
+        pages = sorted(Path(tmp).glob('p-*.png'), key=lambda path: int(path.stem.split('-')[-1]))
+        if len(pages) != len(texts):
+            raise ValueError('not all PDF pages could be rendered; no content was saved')
+        for index, page in enumerate(pages):
+            if texts[index]:
+                continue
+            image = page.read_bytes()
+            text = local_ocr(image)
+            if not text and transcribe is not None:
+                text = transcribe(base64.b64encode(normalize_image(image)).decode()) or ''
+            if not text.strip():
+                raise ValueError(f'could not read page {index + 1}; local OCR and vision returned no text. Check the scan or OCR installation')
+            texts[index] = text
+        return texts
 
 
 def chunk_text(text: str, size: int = CHUNK_CHARS) -> list[str]:
@@ -127,25 +160,22 @@ class UploadStore:
     def add(self, name: str, data: bytes, transcribe=None) -> int:
         """Store a document. Images need `transcribe(png_base64) -> text` (a vision model)."""
         name = Path(name).name[:200] or "upload.txt"
+        if len(data) > MAX_BYTES:
+            raise ValueError('file is larger than 20 MB')
         png = None
         if Path(name).suffix.lower() in IMAGES:
-            if transcribe is None:
-                raise ValueError("image reading is not available")
             png = normalize_image(data)
-            text = transcribe(base64.b64encode(png).decode())
+            text = local_ocr(png)
+            if not text and transcribe is not None:
+                text = transcribe(base64.b64encode(png).decode())
             if not text or not text.strip():
                 raise ValueError("no readable content found in the image")
             chunks = [f"Image transcript: {c}" for c in chunk_text(text)]
+        elif Path(name).suffix.lower() == '.pdf':
+            chunks = [f'Page {n}: {chunk}' for n, text in enumerate(read_scanned_pdf(data, transcribe), 1)
+                      for chunk in chunk_text(text)]
         else:
-            try:
-                chunks = chunk_text(parse_document(name, data))
-            except ValueError:
-                chunks = []
-            if not chunks and Path(name).suffix.lower() == ".pdf" and transcribe is not None:
-                chunks = [f"Page {n}: {c}" for n, text in enumerate(read_scanned_pdf(data, transcribe), 1)
-                          for c in chunk_text(text)]
-            elif not chunks:
-                chunks = chunk_text(parse_document(name, data))  # re-raise the original problem
+            chunks = chunk_text(parse_document(name, data))
         if not chunks:
             raise ValueError("no readable text found in the file")
         self.delete(name)  # re-uploading a file replaces it
@@ -170,6 +200,11 @@ class UploadStore:
         with self.lock:
             rows = self.db.execute("SELECT file, COUNT(*), MIN(added) FROM chunks GROUP BY file ORDER BY MIN(added), file").fetchall()
         return [{"name": f, "chunks": n, "added": a} for f, n, a in rows]
+
+    def document_records(self, name: str) -> list[Record]:
+        with self.lock:
+            rows = self.db.execute('SELECT * FROM chunks WHERE file = ? ORDER BY n', (name,)).fetchall()
+        return [self._record(row) for row in rows]
 
     def _record(self, row) -> Record:
         cid, file, n, text, added = row
@@ -216,6 +251,51 @@ class UploadStore:
     def count(self) -> int:
         with self.lock:
             return self.db.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
+
+
+def select_uploaded_document(query: str, files: list[dict]) -> tuple[dict | None, str | None]:
+    """Resolve explicit attachment references before looking in unrelated datasets."""
+    lower = query.lower()
+    named = [file for file in files if file['name'].lower() in lower]
+    reference = re.search(r'\b[\w-]+\.(?:pdf|docx|txt|md|csv|json|png|jpg|jpeg|webp)\b', query, re.I)
+    refers = re.search(r'\b(?:(?:the|this|that|my|uploaded|attached)\s+(?:pdf|file|document|attachment)|(?:uploaded|attached)\s+\w+\s+(?:file|document))\b', lower)
+    refers = refers or re.search(r'\b(?:briefing|summary|summari[sz]e|overview)\b.*\b(?:pdf|file|document)\b', lower)
+    if not named and not reference and not refers:
+        return None, None
+    candidates = named or files
+    if reference and not named:
+        candidates = [file for file in files if file['name'].lower().endswith(reference[0].lower())]
+    elif re.search(r'\bpdf\b', lower) and not named:
+        candidates = [file for file in files if file['name'].lower().endswith('.pdf')]
+    if not candidates:
+        label = reference[0] if reference else 'the PDF' if re.search(r'\bpdf\b', lower) else 'the file'
+        return None, f'Upload {label} first, then ask about it. No matching uploaded document is available.'
+    if len(candidates) > 1:
+        return None, 'Which uploaded document should I use? ' + ', '.join(file['name'] for file in candidates)
+    return candidates[0], None
+
+
+class UploadedDocumentConnector:
+    """Request-local snapshot of the chosen file, isolated from the selected dataset."""
+    def __init__(self, store: UploadStore, name: str, summary: bool = False):
+        records = store.document_records(name)
+        self.records = {record.id: record for record in records}
+        self.name, self.summary = name, summary
+        self.required_record_ids = frozenset(self.records) if summary else frozenset()
+        self._index = BM25Index(records)
+        self._images = {record.id: image for record in records if (image := store.image_for(record.id))}
+
+    def sources(self):
+        return [Source(name='uploads', description=f'Uploaded document {self.name}, {len(self.records)} parts. The user is asking about this file.',
+                       record_types=['upload'], authority_prior=0.85)]
+
+    def search(self, source, query, k):
+        if source != 'uploads':
+            return []
+        return list(self.records.values())[:k] if self.summary else self._index.search(query, k)
+
+    def image_for(self, record_id):
+        return self._images.get(record_id)
 
 
 class _Records(Mapping):

@@ -7,6 +7,6 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
-  server: { proxy: { "/api": "http://127.0.0.1:8600" } },
+  server: { proxy: { "/api": process.env.CSE_BACKEND_URL || "http://127.0.0.1:8600" } },
   build: { outDir: "../web", emptyOutDir: true },
 });

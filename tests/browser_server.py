@@ -4,6 +4,7 @@ Only model dependencies are fake; routing, retrieval, SQL, SSE and UI are real.
 Run: .venv/bin/python -m tests.browser_server
 """
 import time
+import re
 from datetime import date
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -44,7 +45,7 @@ class Decisions(FakeJev):
 
 class Answers(FakeLLM):
     def __init__(self):
-        super().__init__(lambda q, ev, note: 'The current timeout is 45 seconds. [T-00001]')
+        super().__init__(lambda q, ev, note: f'Uploaded document summary. [{ev[0].record.id}]' if ev and ev[0].record.source == 'uploads' else 'The current timeout is 45 seconds. [T-00001]')
         self.turn = 0
 
     def charge(self):
@@ -63,6 +64,9 @@ class Answers(FakeLLM):
         messages=args[0]
         if 'Records:\n' in messages[1]['content']:
             self.charge()
+            upload = re.search(r'\[(U-[A-Za-z0-9_.:-]+)\]', messages[1]['content'])
+            if upload:
+                return f'Uploaded document summary. [{upload[1]}]'
             return 'The current timeout is 45 seconds. [T-00001]'
         if 'slow-sql' in messages[1]['content']: time.sleep(4)
         self.charge()

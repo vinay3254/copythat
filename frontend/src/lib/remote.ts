@@ -1,6 +1,6 @@
-import type { AskResponse, CompareResponse, Mode } from './api';
+import type { ActivityStep, AskResponse, CompareResponse, Mode } from './api';
 export type Approval = { id: string; action: string; description: string; requester: string; expires: number; status: string; local_only: boolean };
-export type RemoteMessage = { id: string; device: string; request: { question: string; mode: Mode; dataset?: string }; status: string; live: Record<string, { name?: string; text?: string; total_tokens?: number; total_cost_usd?: number; response?: AskResponse }>; answer?: AskResponse | CompareResponse };
+export type RemoteMessage = { id: string; device: string; request: { question: string; mode: Mode; dataset?: string }; status: string; live: Record<string, { name?: string; text?: string; total_tokens?: number; total_cost_usd?: number; response?: AskResponse; steps?: ActivityStep[] }>; answer?: AskResponse | CompareResponse };
 export type RemoteSession = { id: string; title: string; messages: RemoteMessage[]; sequence: number };
 
 export async function get<T>(url: string): Promise<T> {

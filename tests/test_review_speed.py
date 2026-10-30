@@ -329,3 +329,9 @@ def test_retained_feedback_runs_are_bounded(tmp_path):
         web._response('engine', Result(question=f'q{i}', action='withheld', answer='No evidence'), trace, False)
     assert len(web.runs) == 1000
     assert first not in web.runs
+
+
+def test_grouped_citations_preserve_all_known_evidence_ids():
+    from cse.llm import parse_citations
+    assert parse_citations('Sources [U-G1-3, U-G1-4] and [T-1].', {'U-G1-3', 'U-G1-4', 'T-1'}) == ['U-G1-3', 'U-G1-4', 'T-1']
+    assert parse_citations('Sources [U-G1-3, FAKE].', {'U-G1-3'}) == ['U-G1-3']
