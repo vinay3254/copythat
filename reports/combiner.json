@@ -1,1 +1,1 @@
-{"weights": [1.0311055850677393, 1.3862003811142078, 0.009797819558928514, 0.7568540279190645], "bias": -2.074474794801444, "features": ["relevance", "directness", "authority", "freshness"]}
+{"weights": [1.6709137385118935, 2.131683574385775, 0.13275196162480332, 0.9914975440175907], "bias": -3.6453378181596605, "features": ["relevance", "directness", "authority", "freshness"]}

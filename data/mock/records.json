@@ -1,31 +1,380 @@
 [
-  {"id": "D-01", "source": "docs", "kind": "reference", "date": "2025-03-01", "author_role": "pm", "topic": "login-timeout", "text": "The login session timeout is 10 seconds by default."},
-  {"id": "D-02", "source": "docs", "kind": "guide", "date": "2026-02-10", "author_role": "pm", "topic": "password-reset", "text": "Password reset links sent by email are valid for 15 minutes."},
-  {"id": "D-03", "source": "docs", "kind": "reference", "date": "2026-05-01", "author_role": "lead_engineer", "topic": "rate-limit", "text": "The public API rate limit is 100 requests per minute per API key."},
-  {"id": "D-04", "source": "docs", "kind": "policy", "date": "2026-01-05", "author_role": "pm", "topic": "billing-cycle", "text": "Billing invoices are generated on the 1st of every month."},
-  {"id": "D-05", "source": "docs", "kind": "reference", "date": "2026-04-01", "author_role": "lead_engineer", "topic": "atlas-search", "text": "Atlas is the internal search service built on OpenSearch; status: in production."},
-  {"id": "D-06", "source": "docs", "kind": "policy", "date": "2026-01-20", "author_role": "support", "topic": "office-wifi", "text": "Office wifi passwords rotate every quarter; ask IT for the new one."},
-  {"id": "D-07", "source": "docs", "kind": "policy", "date": "2025-08-01", "author_role": "pm", "topic": "deploy-schedule", "text": "Production deploys happen on Tuesday and Thursday only."},
-  {"id": "D-08", "source": "docs", "kind": "guide", "date": "2026-03-03", "author_role": "pm", "topic": "style-guide", "text": "Use sentence case for all headings in user-facing copy."},
-  {"id": "D-09", "source": "docs", "kind": "policy", "date": "2026-03-01", "author_role": "lead_engineer", "topic": "log-retention", "text": "Application logs are retained for 30 days, then deleted."},
-  {"id": "D-10", "source": "docs", "kind": "guide", "date": "2026-02-01", "author_role": "support", "topic": "onboarding", "text": "New hires complete the onboarding checklist in their first week."},
-  {"id": "C-01", "source": "conversations", "kind": "message", "date": "2026-09-15", "author_role": "lead_engineer", "topic": "deploy-schedule", "text": "Heads up: since September we deploy to production daily, Monday to Friday."},
-  {"id": "C-02", "source": "conversations", "kind": "message", "date": "2026-10-02", "author_role": "intern", "topic": "lunch", "text": "Who wants to order pizza for lunch on Friday?"},
-  {"id": "C-03", "source": "conversations", "kind": "message", "date": "2026-10-10", "author_role": "pm", "topic": "atlas-app", "text": "Atlas, the mobile app redesign, is slipping to Q1 next year."},
-  {"id": "C-04", "source": "conversations", "kind": "message", "date": "2026-06-01", "author_role": "intern", "topic": "rate-limit", "text": "I think the API rate limit is 60 requests per minute?"},
-  {"id": "C-05", "source": "conversations", "kind": "message", "date": "2026-10-20", "author_role": "lead_engineer", "topic": "login-root-cause", "text": "Root cause of slow login: an N+1 query in the session lookup. Fix ships in v2.4."},
-  {"id": "C-06", "source": "conversations", "kind": "message", "date": "2026-09-30", "author_role": "pm", "topic": "offsite", "text": "Offsite planning: venue booked for the second week of November."},
-  {"id": "C-07", "source": "conversations", "kind": "message", "date": "2026-10-05", "author_role": "pm", "topic": "sso", "text": "SSO with Okta is planned for next quarter."},
-  {"id": "C-08", "source": "conversations", "kind": "message", "date": "2026-10-12", "author_role": "engineer", "topic": "coffee", "text": "The coffee machine on floor 3 is broken again."},
-  {"id": "T-01", "source": "tickets", "kind": "change", "date": "2026-10-01", "author_role": "lead_engineer", "topic": "login-timeout", "text": "Raised the login session timeout from 10 seconds to 30 seconds after the outage."},
-  {"id": "T-02", "source": "tickets", "kind": "incident", "date": "2026-10-18", "author_role": "engineer", "topic": "login-latency", "text": "Login is slow: p95 latency 4 seconds; investigating the session lookup."},
-  {"id": "T-03", "source": "tickets", "kind": "change", "date": "2026-10-21", "author_role": "lead_engineer", "topic": "login-latency", "text": "Fixed slow login: removed the N+1 query in session lookup in v2.4; p95 latency now 300 ms."},
-  {"id": "T-04", "source": "tickets", "kind": "bug", "date": "2026-09-01", "author_role": "engineer", "topic": "dark-mode", "text": "Dark mode toggle is misaligned on the settings page."},
-  {"id": "T-05", "source": "tickets", "kind": "bug", "date": "2026-10-25", "author_role": "support", "topic": "password-reset-delay", "text": "Customers report password reset emails arriving up to 10 minutes late."},
-  {"id": "T-06", "source": "tickets", "kind": "request", "date": "2026-07-01", "author_role": "support", "topic": "rate-limit-request", "text": "Customer request to raise their API rate limit was denied."},
-  {"id": "T-07", "source": "tickets", "kind": "bug", "date": "2026-08-12", "author_role": "engineer", "topic": "billing-vat", "text": "Invoice PDF is missing the VAT line for EU customers."},
-  {"id": "T-08", "source": "tickets", "kind": "incident", "date": "2026-10-22", "author_role": "engineer", "topic": "atlas-search", "text": "Atlas search index rebuild is failing every night; search results are stale."},
-  {"id": "T-09", "source": "tickets", "kind": "change", "date": "2026-10-15", "author_role": "lead_engineer", "topic": "rate-limit", "text": "After the gateway upgrade the API rate limit is 120 requests per minute per API key."},
-  {"id": "T-10", "source": "tickets", "kind": "request", "date": "2026-09-09", "author_role": "support", "topic": "printer", "text": "Printer on floor 2 keeps jamming."},
-  {"id": "T-11", "source": "tickets", "kind": "bug", "date": "2026-10-03", "author_role": "intern", "topic": "landing-typo", "text": "Typo on the landing page hero text."}
+  {
+    "id": "D-01",
+    "source": "docs",
+    "kind": "reference",
+    "date": "2025-03-01",
+    "author_role": "pm",
+    "topic": "login-timeout",
+    "text": "The login session timeout is 10 seconds by default."
+  },
+  {
+    "id": "D-02",
+    "source": "docs",
+    "kind": "guide",
+    "date": "2026-02-10",
+    "author_role": "pm",
+    "topic": "password-reset",
+    "text": "Password reset links sent by email are valid for 15 minutes."
+  },
+  {
+    "id": "D-03",
+    "source": "docs",
+    "kind": "reference",
+    "date": "2026-05-01",
+    "author_role": "lead_engineer",
+    "topic": "rate-limit",
+    "text": "The public API rate limit is 100 requests per minute per API key."
+  },
+  {
+    "id": "D-04",
+    "source": "docs",
+    "kind": "policy",
+    "date": "2026-01-05",
+    "author_role": "pm",
+    "topic": "billing-cycle",
+    "text": "Billing invoices are generated on the 1st of every month."
+  },
+  {
+    "id": "D-05",
+    "source": "docs",
+    "kind": "reference",
+    "date": "2026-04-01",
+    "author_role": "lead_engineer",
+    "topic": "atlas-search",
+    "text": "Atlas is the internal search service built on OpenSearch; status: in production."
+  },
+  {
+    "id": "D-06",
+    "source": "docs",
+    "kind": "policy",
+    "date": "2026-01-20",
+    "author_role": "support",
+    "topic": "office-wifi",
+    "text": "Office wifi passwords rotate every quarter; ask IT for the new one."
+  },
+  {
+    "id": "D-07",
+    "source": "docs",
+    "kind": "policy",
+    "date": "2025-08-01",
+    "author_role": "pm",
+    "topic": "deploy-schedule",
+    "text": "Production deploys happen on Tuesday and Thursday only."
+  },
+  {
+    "id": "D-08",
+    "source": "docs",
+    "kind": "guide",
+    "date": "2026-03-03",
+    "author_role": "pm",
+    "topic": "style-guide",
+    "text": "Use sentence case for all headings in user-facing copy."
+  },
+  {
+    "id": "D-09",
+    "source": "docs",
+    "kind": "policy",
+    "date": "2026-03-01",
+    "author_role": "lead_engineer",
+    "topic": "log-retention",
+    "text": "Application logs are retained for 30 days, then deleted."
+  },
+  {
+    "id": "D-10",
+    "source": "docs",
+    "kind": "guide",
+    "date": "2026-02-01",
+    "author_role": "support",
+    "topic": "onboarding",
+    "text": "New hires complete the onboarding checklist in their first week."
+  },
+  {
+    "id": "C-01",
+    "source": "conversations",
+    "kind": "message",
+    "date": "2026-09-15",
+    "author_role": "lead_engineer",
+    "topic": "deploy-schedule",
+    "text": "Heads up: since September we deploy to production daily, Monday to Friday."
+  },
+  {
+    "id": "C-02",
+    "source": "conversations",
+    "kind": "message",
+    "date": "2026-10-02",
+    "author_role": "intern",
+    "topic": "lunch",
+    "text": "Who wants to order pizza for lunch on Friday?"
+  },
+  {
+    "id": "C-03",
+    "source": "conversations",
+    "kind": "message",
+    "date": "2026-10-10",
+    "author_role": "pm",
+    "topic": "atlas-app",
+    "text": "Atlas, the mobile app redesign, is slipping to Q1 next year."
+  },
+  {
+    "id": "C-04",
+    "source": "conversations",
+    "kind": "message",
+    "date": "2026-06-01",
+    "author_role": "intern",
+    "topic": "rate-limit",
+    "text": "I think the API rate limit is 60 requests per minute?"
+  },
+  {
+    "id": "C-05",
+    "source": "conversations",
+    "kind": "message",
+    "date": "2026-10-20",
+    "author_role": "lead_engineer",
+    "topic": "login-root-cause",
+    "text": "Root cause of slow login: an N+1 query in the session lookup. Fix ships in v2.4."
+  },
+  {
+    "id": "C-06",
+    "source": "conversations",
+    "kind": "message",
+    "date": "2026-09-30",
+    "author_role": "pm",
+    "topic": "offsite",
+    "text": "Offsite planning: venue booked for the second week of November."
+  },
+  {
+    "id": "C-07",
+    "source": "conversations",
+    "kind": "message",
+    "date": "2026-10-05",
+    "author_role": "pm",
+    "topic": "sso",
+    "text": "SSO with Okta is planned for next quarter."
+  },
+  {
+    "id": "C-08",
+    "source": "conversations",
+    "kind": "message",
+    "date": "2026-10-12",
+    "author_role": "engineer",
+    "topic": "coffee",
+    "text": "The coffee machine on floor 3 is broken again."
+  },
+  {
+    "id": "T-01",
+    "source": "tickets",
+    "kind": "change",
+    "date": "2026-10-01",
+    "author_role": "lead_engineer",
+    "topic": "login-timeout",
+    "text": "Raised the login session timeout from 10 seconds to 30 seconds after the outage."
+  },
+  {
+    "id": "T-02",
+    "source": "tickets",
+    "kind": "incident",
+    "date": "2026-10-18",
+    "author_role": "engineer",
+    "topic": "login-latency",
+    "text": "Login is slow: p95 latency 4 seconds; investigating the session lookup."
+  },
+  {
+    "id": "T-03",
+    "source": "tickets",
+    "kind": "change",
+    "date": "2026-10-21",
+    "author_role": "lead_engineer",
+    "topic": "login-latency",
+    "text": "Fixed slow login: removed the N+1 query in session lookup in v2.4; p95 latency now 300 ms."
+  },
+  {
+    "id": "T-04",
+    "source": "tickets",
+    "kind": "bug",
+    "date": "2026-09-01",
+    "author_role": "engineer",
+    "topic": "dark-mode",
+    "text": "Dark mode toggle is misaligned on the settings page."
+  },
+  {
+    "id": "T-05",
+    "source": "tickets",
+    "kind": "bug",
+    "date": "2026-10-25",
+    "author_role": "support",
+    "topic": "password-reset-delay",
+    "text": "Customers report password reset emails arriving up to 10 minutes late."
+  },
+  {
+    "id": "T-06",
+    "source": "tickets",
+    "kind": "request",
+    "date": "2026-07-01",
+    "author_role": "support",
+    "topic": "rate-limit-request",
+    "text": "Customer request to raise their API rate limit was denied."
+  },
+  {
+    "id": "T-07",
+    "source": "tickets",
+    "kind": "bug",
+    "date": "2026-08-12",
+    "author_role": "engineer",
+    "topic": "billing-vat",
+    "text": "Invoice PDF is missing the VAT line for EU customers."
+  },
+  {
+    "id": "T-08",
+    "source": "tickets",
+    "kind": "incident",
+    "date": "2026-10-22",
+    "author_role": "engineer",
+    "topic": "atlas-search",
+    "text": "Atlas search index rebuild is failing every night; search results are stale."
+  },
+  {
+    "id": "T-09",
+    "source": "tickets",
+    "kind": "change",
+    "date": "2026-10-15",
+    "author_role": "lead_engineer",
+    "topic": "rate-limit",
+    "text": "After the gateway upgrade the API rate limit is 120 requests per minute per API key."
+  },
+  {
+    "id": "T-10",
+    "source": "tickets",
+    "kind": "request",
+    "date": "2026-09-09",
+    "author_role": "support",
+    "topic": "printer",
+    "text": "Printer on floor 2 keeps jamming."
+  },
+  {
+    "id": "T-11",
+    "source": "tickets",
+    "kind": "bug",
+    "date": "2026-10-03",
+    "author_role": "intern",
+    "topic": "landing-typo",
+    "text": "Typo on the landing page hero text."
+  },
+  {
+    "id": "D-11",
+    "source": "docs",
+    "kind": "policy",
+    "date": "2026-02-15",
+    "author_role": "pm",
+    "topic": "refund-policy",
+    "text": "Customers can request a full refund within 30 days of purchase."
+  },
+  {
+    "id": "D-12",
+    "source": "docs",
+    "kind": "reference",
+    "date": "2025-11-01",
+    "author_role": "lead_engineer",
+    "topic": "db-backup",
+    "text": "Database backups run every 6 hours and are kept for 14 days."
+  },
+  {
+    "id": "D-13",
+    "source": "docs",
+    "kind": "reference",
+    "date": "2026-04-10",
+    "author_role": "pm",
+    "topic": "browser-support",
+    "text": "Supported browsers are Chrome, Firefox, Safari, and Edge, last two versions each."
+  },
+  {
+    "id": "D-14",
+    "source": "docs",
+    "kind": "reference",
+    "date": "2026-01-12",
+    "author_role": "pm",
+    "topic": "ios-support",
+    "text": "The mobile app supports iOS 16 and later."
+  },
+  {
+    "id": "D-15",
+    "source": "docs",
+    "kind": "policy",
+    "date": "2026-03-20",
+    "author_role": "lead_engineer",
+    "topic": "oncall-handover",
+    "text": "The on-call handover happens every Monday at 10:00 UTC."
+  },
+  {
+    "id": "C-09",
+    "source": "conversations",
+    "kind": "message",
+    "date": "2026-09-28",
+    "author_role": "lead_engineer",
+    "topic": "oncall-handover",
+    "text": "Starting October the on-call handover moves to Wednesday at 09:00 UTC."
+  },
+  {
+    "id": "C-10",
+    "source": "conversations",
+    "kind": "message",
+    "date": "2026-10-14",
+    "author_role": "engineer",
+    "topic": "espresso",
+    "text": "Has anyone tried the new espresso place downstairs?"
+  },
+  {
+    "id": "C-11",
+    "source": "conversations",
+    "kind": "message",
+    "date": "2026-08-01",
+    "author_role": "intern",
+    "topic": "refund-policy",
+    "text": "I heard customers get 60 days for a refund now?"
+  },
+  {
+    "id": "C-12",
+    "source": "conversations",
+    "kind": "message",
+    "date": "2026-10-01",
+    "author_role": "pm",
+    "topic": "roadmap",
+    "text": "Q4 roadmap priorities: SSO, audit logs, and faster search."
+  },
+  {
+    "id": "T-12",
+    "source": "tickets",
+    "kind": "change",
+    "date": "2026-09-05",
+    "author_role": "lead_engineer",
+    "topic": "db-backup",
+    "text": "Database backups now run every hour and are kept for 30 days."
+  },
+  {
+    "id": "T-13",
+    "source": "tickets",
+    "kind": "bug",
+    "date": "2026-10-11",
+    "author_role": "support",
+    "topic": "ios-crash",
+    "text": "Users on iOS 15 report a crash on launch; iOS 15 is not supported."
+  },
+  {
+    "id": "T-14",
+    "source": "tickets",
+    "kind": "change",
+    "date": "2026-10-24",
+    "author_role": "lead_engineer",
+    "topic": "audit-log-export",
+    "text": "Audit log export to CSV shipped in v2.5."
+  },
+  {
+    "id": "T-15",
+    "source": "tickets",
+    "kind": "request",
+    "date": "2026-06-15",
+    "author_role": "support",
+    "topic": "refund-approval",
+    "text": "Refund requests over 500 dollars need manager approval."
+  }
 ]

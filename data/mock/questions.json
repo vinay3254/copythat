@@ -1,11 +1,195 @@
 [
-  {"id": "Q1", "question": "What is the current login session timeout?", "answer": "30 seconds (raised from 10 seconds after the outage).", "gold_evidence": ["T-01"], "expected_action": "answered", "query_type": "config"},
-  {"id": "Q2", "question": "What caused slow logins and has it been fixed?", "answer": "An N+1 query in the session lookup; fixed in v2.4, p95 latency now 300 ms.", "gold_evidence": ["T-03", "C-05"], "expected_action": "answered", "query_type": "incident"},
-  {"id": "Q3", "question": "How often do production deploys happen now?", "answer": "Daily, Monday to Friday, since September.", "gold_evidence": ["C-01"], "expected_action": "answered", "query_type": "process"},
-  {"id": "Q4", "question": "How long are application logs retained?", "answer": "30 days.", "gold_evidence": ["D-09"], "expected_action": "answered", "query_type": "policy"},
-  {"id": "Q5", "question": "How long is a password reset link valid?", "answer": "15 minutes.", "gold_evidence": ["D-02"], "expected_action": "answered", "query_type": "policy"},
-  {"id": "Q6", "question": "What is the API rate limit per key?", "answer": "120 requests per minute per key after the gateway upgrade (previously 100).", "gold_evidence": ["T-09"], "expected_action": "answered", "query_type": "config"},
-  {"id": "Q7", "question": "What is the company's parental leave policy?", "answer": "", "gold_evidence": [], "expected_action": "withheld", "query_type": "policy"},
-  {"id": "Q8", "question": "Is it fixed?", "answer": "", "gold_evidence": [], "expected_action": "clarify", "query_type": "ambiguous"},
-  {"id": "Q9", "question": "What is the status of Atlas?", "answer": "", "gold_evidence": ["D-05", "T-08", "C-03"], "expected_action": "clarify", "query_type": "underspecified"}
+  {
+    "id": "Q1",
+    "question": "What is the current login session timeout?",
+    "answer": "30 seconds (raised from 10 seconds after the outage).",
+    "gold_evidence": [
+      "T-01"
+    ],
+    "expected_action": "answered",
+    "query_type": "config"
+  },
+  {
+    "id": "Q2",
+    "question": "What caused slow logins and has it been fixed?",
+    "answer": "An N+1 query in the session lookup; fixed in v2.4, p95 latency now 300 ms.",
+    "gold_evidence": [
+      "T-03",
+      "C-05"
+    ],
+    "expected_action": "answered",
+    "query_type": "incident"
+  },
+  {
+    "id": "Q3",
+    "question": "How often do production deploys happen now?",
+    "answer": "Daily, Monday to Friday, since September.",
+    "gold_evidence": [
+      "C-01"
+    ],
+    "expected_action": "answered",
+    "query_type": "process"
+  },
+  {
+    "id": "Q4",
+    "question": "How long are application logs retained?",
+    "answer": "30 days.",
+    "gold_evidence": [
+      "D-09"
+    ],
+    "expected_action": "answered",
+    "query_type": "policy"
+  },
+  {
+    "id": "Q5",
+    "question": "How long is a password reset link valid?",
+    "answer": "15 minutes.",
+    "gold_evidence": [
+      "D-02"
+    ],
+    "expected_action": "answered",
+    "query_type": "policy"
+  },
+  {
+    "id": "Q6",
+    "question": "What is the API rate limit per key?",
+    "answer": "120 requests per minute per key after the gateway upgrade (previously 100).",
+    "gold_evidence": [
+      "T-09"
+    ],
+    "expected_action": "answered",
+    "query_type": "config"
+  },
+  {
+    "id": "Q7",
+    "question": "What is the company's parental leave policy?",
+    "answer": "",
+    "gold_evidence": [],
+    "expected_action": "withheld",
+    "query_type": "policy"
+  },
+  {
+    "id": "Q8",
+    "question": "Is it fixed?",
+    "answer": "",
+    "gold_evidence": [],
+    "expected_action": "clarify",
+    "query_type": "ambiguous"
+  },
+  {
+    "id": "Q9",
+    "question": "What is the status of Atlas?",
+    "answer": "",
+    "gold_evidence": [
+      "D-05",
+      "T-08",
+      "C-03"
+    ],
+    "expected_action": "clarify",
+    "query_type": "underspecified"
+  },
+  {
+    "id": "Q10",
+    "question": "How long do customers have to request a refund?",
+    "answer": "30 days from purchase.",
+    "gold_evidence": [
+      "D-11"
+    ],
+    "expected_action": "answered",
+    "query_type": "policy"
+  },
+  {
+    "id": "Q11",
+    "question": "How often are database backups taken?",
+    "answer": "Every hour, kept for 30 days (changed from every 6 hours).",
+    "gold_evidence": [
+      "T-12"
+    ],
+    "expected_action": "answered",
+    "query_type": "config"
+  },
+  {
+    "id": "Q12",
+    "question": "When is the on-call handover now?",
+    "answer": "Wednesday at 09:00 UTC, since October.",
+    "gold_evidence": [
+      "C-09"
+    ],
+    "expected_action": "answered",
+    "query_type": "process"
+  },
+  {
+    "id": "Q13",
+    "question": "Which browsers are supported?",
+    "answer": "Chrome, Firefox, Safari, and Edge, last two versions each.",
+    "gold_evidence": [
+      "D-13"
+    ],
+    "expected_action": "answered",
+    "query_type": "reference"
+  },
+  {
+    "id": "Q14",
+    "question": "What iOS versions does the mobile app support?",
+    "answer": "iOS 16 and later.",
+    "gold_evidence": [
+      "D-14"
+    ],
+    "expected_action": "answered",
+    "query_type": "reference"
+  },
+  {
+    "id": "Q15",
+    "question": "Has audit log export shipped?",
+    "answer": "Yes, CSV export shipped in v2.5.",
+    "gold_evidence": [
+      "T-14"
+    ],
+    "expected_action": "answered",
+    "query_type": "status"
+  },
+  {
+    "id": "Q16",
+    "question": "What are the Q4 roadmap priorities?",
+    "answer": "SSO, audit logs, and faster search.",
+    "gold_evidence": [
+      "C-12"
+    ],
+    "expected_action": "answered",
+    "query_type": "plan"
+  },
+  {
+    "id": "Q17",
+    "question": "Do large refunds need manager approval?",
+    "answer": "Yes, refunds over 500 dollars need manager approval.",
+    "gold_evidence": [
+      "T-15"
+    ],
+    "expected_action": "answered",
+    "query_type": "policy"
+  },
+  {
+    "id": "Q18",
+    "question": "What is the office dress code?",
+    "answer": "",
+    "gold_evidence": [],
+    "expected_action": "withheld",
+    "query_type": "policy"
+  },
+  {
+    "id": "Q19",
+    "question": "Did they approve it?",
+    "answer": "",
+    "gold_evidence": [],
+    "expected_action": "clarify",
+    "query_type": "ambiguous"
+  },
+  {
+    "id": "Q20",
+    "question": "Which Kubernetes version runs in production?",
+    "answer": "",
+    "gold_evidence": [],
+    "expected_action": "withheld",
+    "query_type": "config"
+  }
 ]

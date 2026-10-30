@@ -67,7 +67,8 @@ class Engine:
     ) -> tuple[float, float]:
         if not usable:
             return 0.0, 0.0
-        lines = [f"Query: {query}", "Accepted evidence:"] + [e.record.render() for e in usable]
+        lines = [f"Today: {self.today.isoformat()}", f"Query: {query}", "Accepted evidence:"]
+        lines += [e.record.render() for e in usable]
         if unresolved:
             lines.append("Unresolved contradictions: " + "; ".join(f"{a} vs {b}" for a, b, _ in unresolved))
         texts = " ".join(e.record.text for e in usable)

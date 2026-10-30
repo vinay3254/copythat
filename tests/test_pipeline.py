@@ -201,3 +201,10 @@ def test_stops_when_confirming_source_has_nothing_new():
 def test_result_records_latency():
     res, _ = engine(make_jev()).run("What is the current login session timeout?", budget=6)
     assert res.latency_s >= 0.0
+
+
+def test_sufficiency_state_includes_today():
+    jev = make_jev()
+    engine(jev).run("What is the current login session timeout?", budget=6)
+    states = [st for st, qs in jev.calls if "sufficient" in qs]
+    assert states and all("Today: 2026-10-30" in st for st in states)
