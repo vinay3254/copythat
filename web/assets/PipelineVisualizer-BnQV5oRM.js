@@ -1,39 +1,37 @@
-import{i as e,n as t,r as n,t as r}from"./index-D-8aJaQ0.js";var i=e(n(),1),a=`<!DOCTYPE html>
+import{i as e,n as t,r as n,t as r}from"./index-BVOr1Si3.js";var i=e(n(),1),a=`<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CopyThat Pipeline with MCP</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-/* Layout: flow-builder app. Dark chrome and sidebar, light canvas of node cards, inspector on the right. Single visual world. */
+/* Same palette and typography as the workspace; parent supplies active theme. */
 :root {
-  --chrome: #1C1F22;
-  --side: #2A2E32;
-  --side-line: #3A3F44;
-  --side-text: #C9CDD2;
-  --canvas: #EDF1F2;
-  --card: #FFFFFF;
-  --ink: #1F2328;
-  --muted: #646B73;
-  --line: #DADFE3;
-  --wire: #8C949B;
-  --blue: #3C7EF3;
-  --head-grey: #E3E6E9;
-  --head-blue: #D6E5F6;
-  --head-pink: #F8DCE7;
-  --head-teal: #D2EEEA;
-  --teal: #0E7469;
-  --pink-ink: #B4336A;
-  --ok: #1E7A45;
-  --info: #2A5FA8;
-  --warn: #9A5B0C;
-  --bad: #B23A48;
-  --font-display: "Figtree", ui-sans-serif, system-ui, sans-serif;
-  --font-body: "Figtree", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --chrome: #F8F0E1;
+  --side: #fffaf0;
+  --side-line: #c9bda8;
+  --side-text: #041B4A;
+  --canvas: #F8F0E1;
+  --card: #fffaf0;
+  --ink: #041B4A;
+  --muted: #47546b;
+  --line: #c9bda8;
+  --wire: #8a806b;
+  --blue: #041B4A;
+  --on-primary: #F8F0E1;
+  --head-grey: #eee4d1;
+  --head-blue: #e7dcc8;
+  --head-pink: #e7dcc8;
+  --head-teal: #eee4d1;
+  --teal: #216044;
+  --pink-ink: #041B4A;
+  --ok: #216044;
+  --info: #245783;
+  --warn: #795006;
+  --bad: #9b3030;
+  --font-display: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -46,35 +44,35 @@ code, .mono { font-family: var(--font-mono); font-size: 12px; }
 .app { height: 100%; display: grid; grid-template-rows: 52px minmax(0, 1fr); grid-template-columns: 236px minmax(0, 1fr) 320px; }
 
 /* top bar */
-.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 0; background: var(--chrome); color: #E8EAEC; }
-.brand { width: 236px; height: 100%; display: flex; align-items: center; gap: 10px; padding: 0 18px; background: #15171A; font-weight: 600; letter-spacing: -.01em; }
-.brand-ring { width: 18px; height: 18px; border-radius: 50%; border: 4px solid #D5D8E2; border-right-color: transparent; transform: rotate(20deg); }
-.crumbs { display: flex; align-items: center; gap: 8px; padding-left: 18px; font-size: 13.5px; color: #9AA1A8; min-width: 0; }
-.crumbs b { color: #F1F2F3; font-weight: 600; white-space: nowrap; }
+.top { border-bottom: 1px solid var(--line); grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 0; background: var(--chrome); color: var(--ink); }
+.brand { width: 236px; height: 100%; display: flex; align-items: center; gap: 10px; padding: 0 18px; background: var(--side); font-weight: 600; letter-spacing: -.01em; }
+.brand-logo { width: 30px; height: 30px; border-radius: 8px; object-fit: cover; }
+.crumbs { display: flex; align-items: center; gap: 8px; padding-left: 18px; font-size: 13.5px; color: var(--muted); min-width: 0; }
+.crumbs b { color: var(--ink); font-weight: 600; white-space: nowrap; }
 .spacer { flex: 1; }
-.top .chip-dark { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 9px; background: #2E3236; font-size: 13px; color: #E8EAEC; white-space: nowrap; }
-.top .run { background: var(--blue); color: #fff; font-weight: 600; }
+.top .chip-dark { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 9px; background: var(--head-grey); font-size: 13px; color: var(--ink); white-space: nowrap; }
+.top .run { background: var(--blue); color: var(--on-primary); font-weight: 600; }
 .top .run:disabled { opacity: .5; cursor: default; }
 .node.not-observed { opacity: .48; }
 .ins-sec, .kv dd { overflow-wrap: anywhere; }
-.top .run:hover { background: #3170DE; }
-.top .run[aria-pressed="true"] { background: #2B5FC0; }
+.top .run:hover { background: var(--ink); }
+.top .run[aria-pressed="true"] { background: var(--ink); }
 
 /* sidebar */
-.side { background: var(--side); color: var(--side-text); overflow-y: auto; padding: 18px 14px; display: flex; flex-direction: column; gap: 22px; }
-.side h2 { margin: 0 0 8px 6px; font-size: 12.5px; font-weight: 500; color: #9AA1A8; }
+.side { border-right: 1px solid var(--line); background: var(--side); color: var(--side-text); overflow-y: auto; padding: 18px 14px; display: flex; flex-direction: column; gap: 22px; }
+.side h2 { margin: 0 0 8px 6px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .side-list { display: flex; flex-direction: column; gap: 2px; }
 .side-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; font-size: 13.5px; text-align: left; width: 100%; }
-.side-item:hover { background: #33383D; }
-.side-item.active { background: #3C4247; color: #fff; }
-.side-item .count { margin-left: auto; font: 11.5px var(--font-mono); color: #8B9299; }
+.side-item:hover { background: var(--head-grey); }
+.side-item.active { background: var(--head-blue); color: var(--ink); }
+.side-item .count { margin-left: auto; font: 11.5px var(--font-mono); color: var(--muted); }
 .src { display: flex; align-items: center; gap: 9px; padding: 5px 10px; font-size: 13px; border-radius: 8px; }
-.src .dot { width: 7px; height: 7px; border-radius: 50%; background: #6CC08A; flex-shrink: 0; }
-.src.off .dot { background: #6B7177; }
-.src.off { color: #8B9299; }
-.src .state { margin-left: auto; font: 11px var(--font-mono); color: #8B9299; }
-.src.mcp .name::after { content: "MCP"; margin-left: 7px; padding: 1px 5px; border-radius: 4px; font: 500 9.5px var(--font-mono); color: #7FD6CB; background: rgba(127, 214, 203, .12); vertical-align: 1px; }
-.side-note { font-size: 12px; color: #8B9299; padding: 0 10px; }
+.src .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex-shrink: 0; }
+.src.off .dot { background: var(--muted); }
+.src.off { color: var(--muted); }
+.src .state { margin-left: auto; font: 11px var(--font-mono); color: var(--muted); }
+.src.mcp .name::after { content: "MCP"; margin-left: 7px; padding: 1px 5px; border-radius: 4px; font: 500 9.5px var(--font-mono); color: var(--teal); background: var(--head-teal); vertical-align: 1px; }
+.side-note { font-size: 12px; color: var(--muted); padding: 0 10px; }
 
 /* canvas */
 .canvas { position: relative; background: var(--canvas); overflow: auto; }
@@ -99,21 +97,21 @@ svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: v
 /* nodes */
 .node { position: absolute; border-radius: 14px; background: var(--head); padding: 0 3px 3px; box-shadow: 0 1px 2px rgba(20,30,40,.06); text-align: left; }
 .node.selected { box-shadow: 0 0 0 2px var(--blue), 0 8px 22px -14px rgba(20,40,90,.45); }
-.node.live { box-shadow: 0 0 0 2px var(--blue), 0 0 0 6px rgba(60,126,243,.18); }
+.node.live { box-shadow: 0 0 0 2px var(--blue), 0 0 0 6px color-mix(in srgb, var(--blue) 15%, transparent); }
 .node.dim { opacity: .55; }
 .node[data-tone="grey"] { --head: var(--head-grey); --head-ink: var(--ink); }
-.node[data-tone="blue"] { --head: var(--head-blue); --head-ink: #24528F; }
+.node[data-tone="blue"] { --head: var(--head-blue); --head-ink: var(--ink); }
 .node[data-tone="pink"] { --head: var(--head-pink); --head-ink: var(--pink-ink); }
 .node[data-tone="teal"] { --head: var(--head-teal); --head-ink: var(--teal); }
 .node-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 9px; font-size: 13.5px; font-weight: 600; color: var(--head-ink); cursor: pointer; width: 100%; }
 .node-head .meta { margin-left: auto; font: 500 11px var(--font-mono); opacity: .8; }
 .node-body { background: var(--card); border-radius: 11px; }
-.sec { padding: 11px 13px; border-top: 1px solid #EEF0F2; display: flex; flex-direction: column; gap: 7px; }
+.sec { padding: 11px 13px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 7px; }
 .sec:first-child { border-top: 0; }
 .sec p { margin: 0; font-size: 13px; color: var(--ink); }
 .sec .lbl { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: 5px; }
-.chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; background: #F1F3F5; font: 11.5px var(--font-mono); color: var(--ink); }
+.chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--head-grey); font: 11.5px var(--font-mono); color: var(--ink); }
 .chip.mcp { background: var(--head-teal); color: var(--teal); }
 .chip.var { background: none; padding: 0 2px; color: var(--pink-ink); }
 .row { position: relative; display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: 13px; }
@@ -132,32 +130,32 @@ svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: v
 .outcome .row .o { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
 .outcome .row { color: var(--c); font-weight: 600; }
 .outcome .row.live { box-shadow: inset 0 0 0 1.5px var(--c); border-radius: 7px; margin: 0 -6px; padding: 0 6px; }
-.pill { position: absolute; display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px 0 18px; border-radius: 999px; background: var(--chrome); color: #fff; font-weight: 600; cursor: pointer; box-shadow: 0 6px 16px -8px rgba(0,0,0,.5); }
-.pill .port { position: static; margin: 0; border-color: #fff; background: var(--chrome); }
+.pill { position: absolute; display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px 0 18px; border-radius: 999px; background: var(--blue); color: var(--on-primary); font-weight: 600; cursor: pointer; box-shadow: 0 6px 16px -8px rgba(0,0,0,.5); }
+.pill .port { position: static; margin: 0; border-color: var(--on-primary); background: var(--blue); }
 .pill.selected, .pill.live { box-shadow: 0 0 0 2px var(--blue), 0 6px 16px -8px rgba(0,0,0,.5); }
 
 /* inspector */
-.inspector { background: var(--card); overflow-y: auto; display: flex; flex-direction: column; }
+.inspector { border-left: 1px solid var(--line); background: var(--card); overflow-y: auto; display: flex; flex-direction: column; }
 .ins-head { display: flex; align-items: center; gap: 10px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
 .ins-head h1 { margin: 0; font: 600 17px/1.25 var(--font-display); letter-spacing: -.01em; text-wrap: balance; }
 .ins-head .swatch { width: 12px; height: 12px; border-radius: 4px; background: var(--sw, var(--head-grey)); flex-shrink: 0; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
 .ins-sec { padding: 16px 20px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 9px; }
 .ins-sec h2 { margin: 0; font-size: 13.5px; font-weight: 600; }
-.ins-sec p { margin: 0; font-size: 13.5px; color: #3D444B; max-width: 60ch; }
+.ins-sec p { margin: 0; font-size: 13.5px; color: var(--muted); max-width: 60ch; }
 .kv { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 14px; font-size: 13px; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; font: 12.5px var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; }
-.run-box { border-radius: 10px; background: #F4F7FB; border: 1px solid #DCE6F3; padding: 11px 13px; font-size: 13px; color: #2C3A4C; display: flex; flex-direction: column; gap: 6px; }
+.run-box { border-radius: 10px; background: var(--head-grey); border: 1px solid var(--line); padding: 11px 13px; font-size: 13px; color: var(--ink); display: flex; flex-direction: column; gap: 6px; }
 .rank { display: grid; grid-template-columns: 96px minmax(0, 1fr) 36px; align-items: center; gap: 8px; font-size: 12.5px; }
-.rank .track { height: 6px; border-radius: 6px; background: #E5E9EC; overflow: hidden; }
+.rank .track { height: 6px; border-radius: 6px; background: var(--head-grey); overflow: hidden; }
 .rank .fill { display: block; height: 100%; border-radius: 6px; background: var(--ink); }
 .rank.mcp .fill { background: var(--teal); }
 .rank.skip { color: var(--muted); }
 .rank.skip .fill { opacity: .3; }
 .rank .p { font: 11.5px var(--font-mono); text-align: right; }
 .toggle { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
-.toggle span:last-child { width: 26px; height: 15px; border-radius: 999px; background: #D2D6DA; position: relative; }
-.toggle span:last-child::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; }
+.toggle span:last-child { width: 26px; height: 15px; border-radius: 999px; background: var(--line); position: relative; }
+.toggle span:last-child::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--on-primary); }
 .toggle.on span:last-child { background: var(--blue); }
 .toggle.on span:last-child::after { left: 13px; }
 .ins-foot { padding: 14px 20px 20px; font-size: 12px; color: var(--muted); margin-top: auto; }
@@ -184,7 +182,7 @@ svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: v
 <body>
 <div class="app">
   <header class="top">
-    <div class="brand"><span class="brand-ring" aria-hidden="true"></span>CopyThat</div>
+    <div class="brand"><img class="brand-logo" src="/brand-logo.jpeg" alt="">CopyThat</div>
     <div class="crumbs"><span>Pipelines /</span><b>Ask a question</b></div>
     <div class="spacer"></div>
     <span class="chip-dark share">No answer selected</span>
@@ -238,9 +236,9 @@ svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: v
     <div class="world" id="world">
       <svg class="wires" id="wires" aria-hidden="true">
         <defs>
-          <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9" fill="none" stroke="#8C949B" stroke-width="1.6"/></marker>
-          <marker id="ahm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9" fill="none" stroke="#0E7469" stroke-width="1.6"/></marker>
-          <marker id="ahl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9" fill="none" stroke="#3C7EF3" stroke-width="1.8"/></marker>
+          <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9" fill="none" stroke="var(--wire)" stroke-width="1.6"/></marker>
+          <marker id="ahm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9" fill="none" stroke="var(--teal)" stroke-width="1.6"/></marker>
+          <marker id="ahl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9" fill="none" stroke="var(--blue)" stroke-width="1.8"/></marker>
         </defs>
       </svg>
 
@@ -382,7 +380,7 @@ const rankHtml = () => RANK.map(([n, p, s, m]) =>
   \`<div class="rank\${m ? ' mcp' : ''}\${s !== 'searched' ? ' skip' : ''}"><span>\${n}\${m ? ' · MCP' : ''}</span><span class="track"><span class="fill" style="width:\${p * 100}%"></span></span><span class="p">\${p.toFixed(2)}</span></div>\`).join('');
 
 const INFO = {
-  question: { title: 'Question', sw: '#1C1F22',
+  question: { title: 'Question', sw: 'var(--blue)',
     what: 'Comes from the laptop, a paired phone, or any MCP agent through the answer tool. Every question gets its own trace.',
     rules: [['Retrieval budget', '6 calls'], ['Effort presets', '3 · 6 · 10'], ['Modes', 'CopyThat · compare']],
     code: 'cse/web.py · WebApp.ask',
@@ -643,6 +641,13 @@ function showLive(run) {
 }
 addEventListener('message', event => {
   if (event.source !== parent) return;
+  if (event.data?.type === 'copythat:theme') {
+    for (const [name, value] of Object.entries(event.data.tokens || {})) {
+      if (/^--[a-z-]+$/.test(name) && typeof value === 'string') document.documentElement.style.setProperty(name, value);
+    }
+    document.documentElement.style.colorScheme = event.data.dark ? 'dark' : 'light';
+    return;
+  }
   if (event.data?.type === 'copythat:live-pipeline') { showLive(event.data.live); return; }
   if (event.data?.type !== 'copythat:pipeline') return;
   const data = event.data.response;
@@ -709,4 +714,4 @@ addEventListener('resize', () => { fit(); });
 <\/script>
 </body>
 </html>
-`,o=r();function s({data:e,live:n,onClose:r}){let s=(0,i.useRef)(null),c=(0,i.useRef)(null),l=()=>{n?c.current?.contentWindow?.postMessage({type:`copythat:live-pipeline`,live:n},`*`):e&&c.current?.contentWindow?.postMessage({type:`copythat:pipeline`,response:e},`*`)};return(0,i.useEffect)(()=>{let e=document.activeElement,t=s.current;return t?.showModal(),()=>{t?.close(),e?.focus()}},[]),(0,i.useEffect)(l,[e?.result.trace_id,n]),(0,o.jsxs)(`dialog`,{ref:s,className:`pipeline-dialog`,"aria-labelledby":`pipeline-title`,onCancel:r,children:[(0,o.jsxs)(`header`,{className:`pipeline-toolbar`,children:[(0,o.jsxs)(`div`,{children:[(0,o.jsx)(`strong`,{id:`pipeline-title`,children:`Pipeline visualizer`}),(0,o.jsx)(`span`,{children:n?`Live execution · stages update as operations run`:e?`Selected answer · click stages to inspect`:`No answer selected · ask a question to inspect actual execution`})]}),(0,o.jsx)(`button`,{className:`icon-button`,"aria-label":`Close pipeline visualizer`,onClick:r,autoFocus:!0,children:(0,o.jsx)(t,{size:20})})]}),(0,o.jsx)(`iframe`,{ref:c,title:`CopyThat pipeline`,srcDoc:a,sandbox:`allow-scripts`,onLoad:l})]})}export{s as PipelineVisualizer};
+`,o=r(),s={"--chrome":`--background`,"--side":`--card`,"--side-line":`--border`,"--side-text":`--foreground`,"--canvas":`--background`,"--card":`--card`,"--ink":`--foreground`,"--muted":`--muted-foreground`,"--line":`--border`,"--wire":`--muted-foreground`,"--blue":`--primary`,"--on-primary":`--primary-foreground`,"--head-grey":`--muted`,"--head-blue":`--accent`,"--head-pink":`--brand-tint`,"--head-teal":`--muted`,"--teal":`--ok`,"--pink-ink":`--foreground`,"--ok":`--ok`,"--info":`--info`,"--warn":`--warn`,"--bad":`--bad`,"--font-body":`--font-sans`,"--font-display":`--font-sans`,"--font-mono":`--font-mono`};function c({data:e,live:n,onClose:r}){let c=(0,i.useRef)(null),l=(0,i.useRef)(null),u=()=>{let e=getComputedStyle(document.documentElement);l.current?.contentWindow?.postMessage({type:`copythat:theme`,dark:document.documentElement.classList.contains(`dark`),tokens:Object.fromEntries(Object.entries(s).map(([t,n])=>[t,e.getPropertyValue(n).trim()]))},`*`)},d=()=>{u(),n?l.current?.contentWindow?.postMessage({type:`copythat:live-pipeline`,live:n},`*`):e&&l.current?.contentWindow?.postMessage({type:`copythat:pipeline`,response:e},`*`)};return(0,i.useEffect)(()=>{let e=document.activeElement,t=c.current;return t?.showModal(),()=>{t?.close(),e?.focus()}},[]),(0,i.useEffect)(d,[e?.result.trace_id,n]),(0,i.useEffect)(()=>{let e=new MutationObserver(u);return e.observe(document.documentElement,{attributes:!0,attributeFilter:[`class`]}),()=>e.disconnect()},[]),(0,o.jsxs)(`dialog`,{ref:c,className:`pipeline-dialog`,"aria-labelledby":`pipeline-title`,onCancel:r,children:[(0,o.jsxs)(`header`,{className:`pipeline-toolbar`,children:[(0,o.jsxs)(`div`,{children:[(0,o.jsx)(`strong`,{id:`pipeline-title`,children:`Pipeline visualizer`}),(0,o.jsx)(`span`,{children:n?`Live execution · stages update as operations run`:e?`Selected answer · click stages to inspect`:`No answer selected · ask a question to inspect actual execution`})]}),(0,o.jsx)(`button`,{className:`icon-button`,"aria-label":`Close pipeline visualizer`,onClick:r,autoFocus:!0,children:(0,o.jsx)(t,{size:20})})]}),(0,o.jsx)(`iframe`,{ref:l,title:`CopyThat pipeline`,srcDoc:a,sandbox:`allow-scripts`,onLoad:d})]})}export{c as PipelineVisualizer};

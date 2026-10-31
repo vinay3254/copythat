@@ -79,3 +79,24 @@ test('pipeline follows actual live operations and switches to completed trace', 
   await expect(graph.getByRole('button', { name: 'Replay selected answer' })).toBeEnabled({ timeout: 20000 });
   await expect(graph.getByRole('heading', { name: 'Selected answer' })).toBeVisible();
 });
+
+test('pipeline inherits workspace colors, fonts and logo in both themes', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto('/');
+  await page.getByRole('button',{name:'Pipeline visualizer',exact:true}).click();
+  const graph=page.frameLocator('iframe[title="CopyThat pipeline"]');
+  for(const dark of [false,true]) {
+    const palette=await page.evaluate(dark=>{
+      document.documentElement.classList.toggle('dark',dark);
+      const css=getComputedStyle(document.documentElement);
+      const probe=document.createElement('span');probe.style.setProperty('transition','none','important');document.body.append(probe);
+      const color=(name:string)=>{probe.style.backgroundColor=css.getPropertyValue(name);return getComputedStyle(probe).backgroundColor;};
+      const result={background:color('--background'),card:color('--card'),ink:color('--foreground'),font:getComputedStyle(document.body).fontFamily};probe.remove();return result;
+    },dark);
+    await expect(graph.locator('.canvas')).toHaveCSS('background-color',palette.background);
+    await expect(graph.locator('.side')).toHaveCSS('background-color',palette.card);
+    await expect(graph.locator('body')).toHaveCSS('color',palette.ink);
+    await expect(graph.locator('body')).toHaveCSS('font-family',palette.font);
+    await expect(graph.locator('.brand img')).toHaveJSProperty('naturalWidth',1254);
+  }
+});
