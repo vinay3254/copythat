@@ -21,15 +21,17 @@ test('workspace controls remain reachable on phone without horizontal scrolling'
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.goto('/');
+  await page.getByRole('button',{name:'Open sidebar',exact:true}).click();
   await expect(page.getByRole('button',{name:'MCP Servers',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'New chat',exact:true})).toBeVisible();
+  await page.locator('.sidebar-settings > summary').click();
   await expect(page.getByRole('combobox',{name:'Dataset',exact:true})).toBeVisible();
   await expect(page.getByRole('group',{name:'Answer mode'})).toBeVisible();
   const devices=page.getByRole('button',{name:'Devices & approvals',exact:true});
   await expect(devices).toBeVisible();
   const deviceBox=await devices.boundingBox();
-  const uploadBox=await page.getByRole('button',{name:'Upload documents or images',exact:true}).boundingBox();
-  expect(deviceBox!.y+deviceBox!.height).toBeLessThan(uploadBox!.y);
+  expect(deviceBox!.x).toBeGreaterThanOrEqual(0);
+  expect(deviceBox!.y+deviceBox!.height).toBeLessThanOrEqual(844);
   await page.getByRole('button',{name:'MCP Servers',exact:true}).click();
   await expect(page.getByRole('dialog',{name:'MCP Servers',exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -46,4 +48,24 @@ test('phone connection has one place in device settings and supports Escape',asy
   await expect(page.getByRole('dialog',{name:'Devices and approvals',exact:true})).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(dialog).not.toBeVisible();
+});
+
+
+test('idle workspace fits one sheet while sidebar tools remain organized', async ({page}) => {
+  await page.setViewportSize({width:1440,height:800});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto('/');
+  const main=page.getByRole('main');
+  await expect(main).toBeVisible();
+  const dimensions=await main.evaluate(element=>({height:element.clientHeight,content:element.scrollHeight}));
+  expect(dimensions.content).toBeLessThanOrEqual(dimensions.height+1);
+  const tools=page.getByRole('navigation',{name:'Workspace navigation'});
+  const mcp=await tools.getByRole('button',{name:'MCP Servers',exact:true}).boundingBox();
+  const memory=await tools.getByRole('button',{name:'Memory',exact:true}).boundingBox();
+  expect(memory!.x).toBe(mcp!.x);
+  expect(memory!.y).toBeGreaterThan(mcp!.y+mcp!.height);
+  await page.getByRole('button',{name:'Close sidebar',exact:true}).click();
+  await expect(page.getByRole('complementary',{name:'Chat navigation'})).toBeHidden();
+  await page.getByRole('button',{name:'Open sidebar',exact:true}).click();
+  await expect(tools).toBeVisible();
 });

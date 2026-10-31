@@ -6,6 +6,7 @@ test('activity exposes live operations, keeps results and survives reload', asyn
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const session = await (await page.request.post('/api/sessions', { headers, data: { title: 'Activity test' } })).json();
   await page.goto('/');
+  if (await page.getByRole('button', { name: 'Open sidebar', exact: true }).isVisible()) await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
   await page.getByRole('navigation', { name: 'Conversations', exact: true }).locator(`[data-session-id="${session.id}"]`).click();
   await page.request.post(`/api/sessions/${session.id}/ask`, { headers, data: { question: 'slow-engine What is the current Orion timeout?', dataset: 'company', mode: 'engine', budget: 3 } });
   const activity = page.getByRole('region', { name: 'Answer activity' });
@@ -15,6 +16,7 @@ test('activity exposes live operations, keeps results and survives reload', asyn
   await search.locator('summary').click();
   await expect(search.getByText(/records returned/)).toBeVisible();
   await page.reload();
+  if (await page.getByRole('button', { name: 'Open sidebar', exact: true }).isVisible()) await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
   await page.getByRole('navigation', { name: 'Conversations', exact: true }).locator(`[data-session-id="${session.id}"]`).click();
   await expect(page.getByRole('button', { name: 'Explore details' })).toBeVisible({ timeout: 20000 });
   const saved = page.getByRole('region', { name: 'Answer activity' });
@@ -32,6 +34,7 @@ test('compare keeps activity separate for both models on phone', async ({ page }
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const session = await (await page.request.post('/api/sessions', { headers, data: { title: 'Compare activity' } })).json();
   await page.goto('/');
+  if (await page.getByRole('button', { name: 'Open sidebar', exact: true }).isVisible()) await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
   await page.getByRole('navigation', { name: 'Conversations', exact: true }).locator(`[data-session-id="${session.id}"]`).click();
   await page.request.post(`/api/sessions/${session.id}/ask`, { headers, data: { question: 'What is the current Orion timeout?', dataset: 'company', mode: 'compare', budget: 2 } });
   await expect(page.getByRole('button', { name: 'Explore details' })).toHaveCount(2, { timeout: 20000 });

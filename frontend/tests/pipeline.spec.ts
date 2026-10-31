@@ -51,6 +51,7 @@ test('selected trace replaces sample metrics and escapes answer content', async 
 test('pipeline remains usable on phone and closes with Escape', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
   const launch = page.getByRole('button', { name: 'Pipeline visualizer', exact: true });
   await launch.click();
   const dialog = page.getByRole('dialog', { name: 'Pipeline visualizer', exact: true });
@@ -66,6 +67,7 @@ test('pipeline follows actual live operations and switches to completed trace', 
   const headers = { 'X-CopyThat-Request': '1' };
   const session = await (await page.request.post('/api/sessions', { headers, data: { title: 'Live pipeline' } })).json();
   await page.goto('/');
+  if (await page.getByRole('button', { name: 'Open sidebar', exact: true }).isVisible()) await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
   await page.getByRole('navigation', { name: 'Conversations', exact: true }).locator(`[data-session-id="${session.id}"]`).click();
   await page.getByRole('button', { name: 'Pipeline visualizer', exact: true }).click();
   const graph = page.frameLocator('iframe[title="CopyThat pipeline"]');

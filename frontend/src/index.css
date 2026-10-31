@@ -1763,3 +1763,127 @@ dialog.remote-backdrop { width: 100vw; height: 100dvh; max-width: 100vw; max-hei
   .app-header { flex-wrap: wrap; height: auto; }
   .header-actions { margin-left: auto; }
 }
+
+/* One viewport for the workspace; features and history share one sidebar. */
+.app-layout { overflow: hidden; }
+.workspace-frame { flex-direction: row; }
+.chat-workspace { min-height: 0; width: auto; }
+.conversation-sidebar {
+  flex: 0 0 260px;
+  width: 260px;
+  height: 100%;
+  max-height: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  overflow: visible;
+  padding: 16px 12px;
+  gap: 8px;
+  z-index: 5;
+}
+.conversation-sidebar-brand { display: flex; gap: 9px; min-height: 44px; margin-bottom: 8px; }
+.conversation-sidebar-brand .brand-logo { width: 32px; height: 32px; }
+.conversation-sidebar-brand .sidebar-toggle { margin-left: auto; border: 0; width: 36px; height: 36px; }
+.sidebar-toggle[hidden] { display: none; }
+.sidebar-actions { display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; }
+.sidebar-actions .upload-button, .sidebar-actions .remote-badge {
+  display: flex; align-items: center; justify-content: flex-start; gap: 10px;
+  width: 100%; min-height: 38px; padding: 8px 10px; margin: 0;
+  border: 0; border-radius: 8px; background: transparent; color: var(--foreground); font-size: 13px;
+}
+.sidebar-actions button:hover { background: var(--muted); }
+.sidebar-actions .remote-badge b { margin-left: auto; }
+.sidebar-settings { flex-shrink: 0; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.sidebar-settings > summary { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 8px 10px; font-size: 13px; cursor: pointer; border-radius: 8px; }
+.sidebar-settings > summary::after { content: '+'; margin-left: auto; color: var(--muted-foreground); }
+.sidebar-settings[open] > summary::after { content: '−'; }
+.sidebar-settings > summary:hover { background: var(--muted); }
+.sidebar-settings .workspace-options { gap: 10px; padding: 8px 4px; border: 0; }
+.sidebar-settings .mode-switch { width: 100%; flex-basis: 100%; }
+.sidebar-settings .mode-switch button { flex: 1; padding: 8px 4px; font-size: 11px; }
+.sidebar-settings .mode-switch button > .hidden { display: none; }
+.sidebar-settings .mode-switch button > .inline { display: inline; }
+.sidebar-settings .dataset-picker { width: 100%; justify-content: space-between; }
+.sidebar-settings .dataset-picker select { width: 160px; max-width: 160px; }
+.sidebar-settings .workspace-record-count { margin: 0; }
+.sidebar-settings .source-picker, .sidebar-settings .source-picker-button { width: 100%; }
+.sidebar-settings .source-picker-button { font-size: 12px; padding: 8px; }
+.sidebar-settings .source-picker-button b { min-width: 0; flex: 1; text-align: right; }
+.conversation-sidebar .conversation-list { flex: 1 1 80px; min-height: 60px; flex-direction: column; overflow-y: auto; overflow-x: hidden; padding-right: 3px; }
+.conversation-list .conversation-sidebar-heading { display: block; flex-shrink: 0; position: sticky; top: 0; z-index: 1; margin: 0; padding: 12px 8px 8px; background: var(--card); }
+.conversation-list-item { flex: 0 0 auto; max-width: 100%; min-height: 36px; padding: 8px; }
+.sidebar-footer { margin-top: auto; flex-shrink: 0; border-top: 1px solid var(--border); padding-top: 12px; }
+.sidebar-usage { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 10px; }
+.sidebar-usage .session-usage, .sidebar-usage .service-status { display: inline-flex !important; font-size: 9px; }
+.sidebar-account { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.sidebar-account > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-account .workspace-account-menu { top: auto; bottom: calc(100% + 12px); left: 0; right: auto; width: 234px; }
+.sidebar-backdrop { display: none; }
+.app-header { height: 56px; min-height: 56px; flex-shrink: 0; padding: 8px 24px; }
+.header-brand { min-width: 0; }
+.workspace-conversation-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
+.workspace-context-label { flex-shrink: 0; font-size: 11px; color: var(--muted-foreground); }
+.upload-strip { flex-shrink: 0; max-height: 64px; overflow-y: auto; padding: 6px 24px; }
+.welcome-view { overflow: hidden; padding: 0; }
+.welcome-content { width: min(100%, 740px); padding: 14px 24px; margin: auto 0; }
+.welcome-brand-logo { width: clamp(60px, 12dvh, 104px); height: clamp(60px, 12dvh, 104px); border-radius: 25%; margin: 16px auto 20px; }
+.welcome-content h1 { font-size: clamp(26px, 4.8dvh, 44px); line-height: 1.15; }
+.hero-subtitle { margin-top: 12px; }
+.welcome-composer { margin-top: 24px; }
+.suggestions { margin-top: 24px; }
+.suggestion-card { padding: 10px; }
+.welcome-footer { padding: 8px 12px 12px; }
+@media (max-height: 740px) {
+  .welcome-brand-logo { width: 64px; height: 64px; margin: 10px auto 12px; }
+  .welcome-content { padding-top: 8px; padding-bottom: 8px; }
+  .welcome-composer, .suggestions { margin-top: 16px; }
+  .suggestion-card { padding: 8px; }
+  .suggestion-copy > span:last-child { display: none; }
+  .suggestion-heading { margin-bottom: 8px; }
+  .input-hint { margin-top: 8px; }
+}
+@media (max-width: 760px) {
+  .conversation-sidebar { position: absolute; inset: 0 auto 0 0; width: min(280px, 85vw); z-index: 25; box-shadow: 12px 0 40px var(--shadow); }
+  .sidebar-backdrop { display: block; position: absolute; inset: 0; z-index: 20; background: var(--overlay); }
+  .app-header { flex-wrap: nowrap; padding: 6px 12px; gap: 12px; }
+  .workspace-context-label { font-size: 10px; max-width: 42%; text-align: right; }
+  .sidebar-settings .source-picker-panel { position: fixed; inset: auto 12px 12px; width: calc(100vw - 24px); z-index: 30; }
+  .welcome-content { padding: 12px 16px; }
+  .welcome-content h1 { font-size: clamp(26px, 4.8dvh, 36px); }
+  .welcome-view .suggestion-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 7px; }
+  .suggestion-copy > span:last-child { display: none; }
+  .suggestion-card { align-items: center; min-height: 44px; }
+  .suggestion-arrow { display: none; }
+  .suggestion-icon { width: 24px; height: 24px; flex-shrink: 0; }
+}
+@media (max-height: 520px) {
+  .welcome-view { overflow-y: auto; }
+  .welcome-content { margin: 0 auto; }
+  .conversation-sidebar { overflow-y: auto; }
+  .conversation-sidebar .conversation-list { flex: 0 0 100px; }
+}
+.sidebar-section-label { padding: 8px 10px 4px; color: var(--muted-foreground); font-size: 10px; font-weight: 500; }
+.sidebar-settings .dataset-picker { flex-direction: row; align-items: center; }
+.sidebar-actions .upload-button, .sidebar-actions .remote-badge { border-radius: 7px; box-shadow: none; }
+.sidebar-settings > summary { list-style: none; }
+.sidebar-settings > summary::-webkit-details-marker { display: none; }
+@media (min-width: 761px) {
+  .sidebar-settings .source-picker-panel { top: auto; bottom: 0; left: calc(100% + 16px); }
+}
+
+/* Live conversation totals, separated by system. */
+.topbar-usage { display: flex; align-items: center; gap: 10px; margin-left: auto; min-width: 0; }
+.topbar-usage-item { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 10px; row-gap: 3px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.topbar-usage-name { font-size: 10px; font-weight: 600; }
+.topbar-usage-tokens { text-align: right; white-space: nowrap; }
+.topbar-usage-cost { grid-column: 1 / -1; color: var(--muted-foreground); text-align: right; font-size: 10px; white-space: nowrap; }
+.app-header .header-brand { flex: 1; overflow: hidden; }
+@media (max-width: 760px) {
+  .app-header:has(.topbar-usage) { min-height: 84px; height: auto; flex-wrap: wrap; gap: 6px; }
+  .app-header .header-brand { flex-basis: 100%; min-height: 28px; }
+  .app-header .header-brand .sidebar-toggle { width: 32px; height: 32px; }
+  .topbar-usage { width: 100%; gap: 8px; margin-left: 0; }
+  .topbar-usage-item { flex: 1; display: flex; flex-wrap: wrap; gap: 3px 7px; padding: 5px 8px; font-size: 10px; }
+  .topbar-usage-tokens { margin-left: auto; }
+  .topbar-usage-cost { flex-basis: 100%; font-size: 9px; }
+}

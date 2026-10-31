@@ -34,6 +34,7 @@ export function ModeSwitch({
         return (
           <button
             key={value}
+            aria-label={MODE_LABELS[value]}
             aria-pressed={isSelected}
             onClick={() => onChange(value)}
             style={{

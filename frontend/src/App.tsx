@@ -16,7 +16,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { SplashScreen } from "@/components/SplashScreen";
 import { LoginGate } from "@/components/LoginGate";
 import type { AuthConfig, AuthUser } from "@/lib/api";
-import { ArrowDown, ArrowUpRight, BookOpen, Brain, Check, ChevronRight, CircleHelp, FileText, Layers, MessageCircle, PanelLeftClose, PanelLeftOpen, PanelRight, Search, ShieldCheck, SquarePen, ThumbsDown, ThumbsUp, X, Paperclip, X as XIcon } from "lucide-react";
+import { ArrowDown, ArrowUpRight, BookOpen, Brain, Check, ChevronRight, CircleHelp, FileText, Layers, MessageCircle, PanelLeftClose, PanelLeftOpen, PanelRight, Settings2, Search, ShieldCheck, SquarePen, ThumbsDown, ThumbsUp, X, Paperclip, X as XIcon } from "lucide-react";
 import { PromptInput } from "@/components/ui/ai-chat-input";
 import { DetailsPanel } from "@/components/DetailsPanel";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -130,11 +130,12 @@ function Pending({ mode, live = EMPTY_LIVE }: { mode: "engine" | "llm_sql" | "lo
 }
 
 export default function App() { return <RemoteGate><Workspace /></RemoteGate>; }
+const emptySessionUsage = () => ({ tokens: 0, cost: 0, llm: { tokens: 0, cost: 0 }, copythat: { tokens: 0, cost: 0 } });
 function Workspace() {
   const [showSplash, setShowSplash] = useState(true);
   const finishSplash = useCallback(() => setShowSplash(false), []);
   const [draft, setDraft] = useState("");
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia('(max-width: 760px)').matches);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [memoryNote, setMemoryNote] = useState('');
   useEffect(() => {
@@ -211,7 +212,7 @@ function Workspace() {
   const [serviceDisabled, setServiceDisabled] = useState<boolean | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [live, setLive] = useState<Partial<Record<"engine" | "llm_sql" | "long_context", Live>>>({});
-  const [session, setSession] = useState({ tokens: 0, cost: 0 });
+  const [session, setSession] = useState(emptySessionUsage);
   const [busy, setBusy] = useState(false);
   const [sessionId, setSessionId] = useState('');
   // "Answer from" per conversation; '' holds the choice for a chat not created yet.
@@ -251,28 +252,36 @@ function Workspace() {
     const apply = (snapshot: RemoteSession) => {
       if (!active) return;
       const next: Msg[] = [];
-      let tokens = 0, cost = 0;
+      const usage = emptySessionUsage();
+      const addUsage = (system: string, tokens: number, cost: number) => {
+        const target = system === 'engine' ? usage.copythat : usage.llm;
+        target.tokens += tokens; target.cost += cost;
+        usage.tokens += tokens; usage.cost += cost;
+      };
       let currentLive: typeof live = {};
       let running = false;
       for (const [i, message] of snapshot.messages.entries()) {
+        if (!message.answer) for (const [system, value] of Object.entries(message.live)) {
+          addUsage(system, value.response?.result.usage.total_tokens ?? value.total_tokens ?? 0,
+            value.response?.result.usage.total_cost_usd ?? value.total_cost_usd ?? 0);
+        }
         next.push({ id: i * 2, role: 'user', memoryText: message.request.question, text: `${message.device === 'laptop' ? 'Laptop' : 'Device ' + message.device.slice(0, 6)} · ${message.request.question}` });
         if (message.answer) {
           const data = message.answer;
           next.push('engine' in data ? { id: i * 2 + 1, role: 'comparison', data } : { id: i * 2 + 1, role: 'bot', data });
-          const responses = 'engine' in data ? [data.engine, data.long_context].filter((r): r is AskResponse => Boolean(r)) : [data];
-          for (const r of responses) { tokens += r.result.usage.total_tokens; cost += r.result.usage.total_cost_usd; }
+          const responses = 'engine' in data ? [data.engine, data.long_context, data.llm_sql].filter((r): r is AskResponse => Boolean(r)) : [data];
+          for (const r of responses) addUsage(r.mode, r.result.usage.total_tokens, r.result.usage.total_cost_usd);
           const primary = 'engine' in data ? data.engine : data;
           setSelected(primary); setServiceDisabled(primary.jev_disabled);
         } else if (message.status === 'running' || message.status === 'stopping') {
           running = true;
           next.push({ id: i * 2 + 1, role: 'pending', mode: message.request.mode, completed: Object.fromEntries(Object.entries(message.live).filter(([, v]) => v.response).map(([k, v]) => [k, v.response])) });
-          for (const v of Object.values(message.live)) { tokens += v.total_tokens || v.response?.result.usage.total_tokens || 0; cost += v.total_cost_usd || v.response?.result.usage.total_cost_usd || 0; }
           currentLive = Object.fromEntries(Object.entries(message.live).map(([system, v]) => [system, { stage: message.status === 'stopping' ? 'Stopping after the current operation' : v.name || 'Working', text: v.text || '', tokens: v.total_tokens || 0, cost: v.total_cost_usd || 0, steps: v.steps || [] }]));
         } else {
           next.push({ id: i * 2 + 1, role: 'error', text: message.status === 'queued' ? 'Queued — waiting for the current question' : message.status === 'cancelled' ? 'Search stopped' : 'Search interrupted or failed', steps: Object.entries(message.live).flatMap(([system, v]) => (v.steps || []).map(step => ({ ...step, id: `${system}-${step.id}` }))) });
         }
       }
-      setMessages(next); setSession({ tokens, cost }); setLive(currentLive); setBusy(running);
+      setMessages(next); setSession(usage); setLive(currentLive); setBusy(running);
     };
     const refresh = () => { void get<RemoteSession>('/api/sessions/' + sessionId).then(apply).catch(() => { if (active) setRemoteNote('Reconnecting to conversation…'); }); };
     refresh();
@@ -387,7 +396,7 @@ function Workspace() {
   async function newChat() {
     try {
       const created = await remotePost<RemoteSession>('/api/sessions', {});
-      setSessionId(created.id); setMessages([]); setLive({}); setSelected(null); setPanelOpen(false);
+      setSessionId(created.id); setMessages([]); setLive({}); setSession(emptySessionUsage()); setSelected(null); setPanelOpen(false);
     } catch { setRemoteNote('Could not create conversation'); }
   }
   async function ask(question: string, effort = 'Medium') {
@@ -575,34 +584,17 @@ function Workspace() {
         </a>
         <div className="workspace-frame">
             <aside id="conversation-sidebar" className="conversation-sidebar" aria-label="Chat navigation" hidden={!sidebarOpen}>
-              <div className="conversation-sidebar-brand"><BrandLogo decorative/><span>CopyThat</span></div>
+              <div className="conversation-sidebar-brand"><BrandLogo decorative/><span>CopyThat</span><button className="sidebar-toggle" aria-label="Close sidebar" title="Close sidebar" onClick={() => setSidebarOpen(false)}><PanelLeftClose size={18}/></button></div>
               {busy ? <button className="new-conversation-button" onClick={() => void remotePost('/api/sessions/' + sessionId + '/stop', {}).catch(() => setRemoteNote('Could not stop search'))}>Stop</button>
                 : <button className="new-conversation-button" onClick={newChat} aria-label="New chat"><SquarePen size={15}/>New chat</button>}
-              <nav className="conversation-list" aria-label="Conversations">
-                <h2 className="conversation-sidebar-heading">Your chats</h2>
-                {sessionList.map(chat => <button key={chat.id} data-session-id={chat.id} className={cn('conversation-list-item', chat.id === sessionId && 'active')} aria-current={chat.id === sessionId ? 'page' : undefined} title={chat.title} onClick={() => setSessionId(chat.id)}><MessageCircle size={14}/><span>{chat.title}</span></button>)}
-                {sessionList.length === 0 && <p className="conversation-list-empty">Your conversations appear here.</p>}
-              </nav>
-              {(presence || remoteNote) && <span role="status">{presence ? 'Phone connected' : ''} {remoteNote}</span>}
-
-            </aside>
-          <div className="chat-workspace">
-            <header className="app-header">
-              <div className="header-brand"><button
-                className="sidebar-toggle"
-                aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
-                title={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
-                aria-expanded={sidebarOpen}
-                aria-controls="conversation-sidebar"
-                onClick={() => setSidebarOpen(open => !open)}
-              >{sidebarOpen ? <PanelLeftClose size={18}/> : <PanelLeftOpen size={18}/>}</button><BrandLogo className="workspace-brand-logo" decorative/><span>CopyThat</span></div>
-              <nav className="header-actions" aria-label="Workspace navigation">
+              <nav className="sidebar-actions" aria-label="Workspace navigation">
+                <h2 className="sidebar-section-label">Workspace</h2>
                 <button className="upload-button" onClick={() => setSourcesOpen(true)}><BookOpen size={15}/>MCP Servers</button>
                 <button className="upload-button" aria-label="Pipeline visualizer" onClick={() => setPipelineOpen(true)}><Layers size={15}/><span>Pipeline</span></button>
                 <button className="upload-button" onClick={() => setMemoryOpen(true)}><Brain size={15}/>Memory</button>
-                <WorkspaceAccount user={currentUser} dark={dark} onToggleTheme={toggleTheme} onLogout={handleLogout}/>
+                <div id="workspace-device-controls" className="workspace-device-controls"/>
               </nav>
-            </header>
+              <details className="sidebar-settings" open={!window.matchMedia('(max-width: 760px)').matches}><summary><Settings2 size={15}/>Answer settings</summary>
             <section className="workspace-options" aria-label="Question settings">
               <ModeSwitch mode={mode} onChange={changeMode}/>
               <label className="dataset-picker"><span>Dataset</span><select aria-label="Dataset" value={dataset} disabled={busy} onChange={e => {
@@ -611,14 +603,40 @@ function Workspace() {
               }}>{(meta?.datasets || [{id:'company',label:'Company'}, {id:'kafka',label:'Apache Kafka (real)'}]).map(d => <option key={d.id} value={d.id}>{d.label}</option>)}</select></label>
               <span className="workspace-record-count">{meta?.record_count?.toLocaleString() || '—'} records</span>
               <SourcePicker sources={meta?.sources ?? []} value={scope} onChange={changeScope} disabled={busy} />
-              <div className="workspace-health">
-                <span className="session-usage" aria-label="Session usage" data-tokens={session.tokens} title="Conversation total">
-                  {session.tokens.toLocaleString('en-US')} tokens · {formatCost(session.cost)}
-                </span>
-                <span className={cn('service-status',limited && 'limited')} role="status" title={limited ? 'Some services are unavailable' : 'Service connection'}><span/>{status}</span>
-                <div id="workspace-device-controls" className="workspace-device-controls"/>
-              </div>
             </section>
+              </details>
+              <nav className="conversation-list" aria-label="Conversations">
+                <h2 className="conversation-sidebar-heading">Your chats</h2>
+                {sessionList.map(chat => <button key={chat.id} data-session-id={chat.id} className={cn('conversation-list-item', chat.id === sessionId && 'active')} aria-current={chat.id === sessionId ? 'page' : undefined} title={chat.title} onClick={() => { setSessionId(chat.id); if (window.matchMedia('(max-width: 760px)').matches) setSidebarOpen(false); }}><MessageCircle size={14}/><span>{chat.title}</span></button>)}
+                {sessionList.length === 0 && <p className="conversation-list-empty">Your conversations appear here.</p>}
+              </nav>
+              {(presence || remoteNote) && <span role="status">{presence ? 'Phone connected' : ''} {remoteNote}</span>}
+              <footer className="sidebar-footer">
+                <div className="sidebar-usage"><span className="session-usage" aria-label="Session usage" data-tokens={session.tokens} title="Conversation total">{session.tokens.toLocaleString('en-US')} tokens · {formatCost(session.cost)}</span><span className={cn('service-status', limited && 'limited')} role="status"><span/>{status}</span></div>
+                <div className="sidebar-account"><WorkspaceAccount user={currentUser} dark={dark} onToggleTheme={toggleTheme} onLogout={handleLogout}/><span>{currentUser?.name || 'Your workspace'}</span></div>
+              </footer>
+            </aside>
+            {sidebarOpen && <button className="sidebar-backdrop" aria-label="Dismiss sidebar" onClick={() => setSidebarOpen(false)}/>}
+
+          <div className="chat-workspace">
+            <header className="app-header">
+              <div className="header-brand"><button
+                className="sidebar-toggle"
+                hidden={sidebarOpen}
+                aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+                title={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+                aria-expanded={sidebarOpen}
+                aria-controls="conversation-sidebar"
+                onClick={() => setSidebarOpen(open => !open)}
+              >{sidebarOpen ? <PanelLeftClose size={18}/> : <PanelLeftOpen size={18}/>}</button><span className="workspace-conversation-title">{sessionList.find(chat => chat.id === sessionId)?.title || 'New conversation'}</span></div><div className="topbar-usage" role="group" aria-label="Conversation token and cost totals">
+                {([['LLM', session.llm], ['CopyThat', session.copythat]] as const).map(([name, usage]) => <div key={name} className="topbar-usage-item" aria-label={`${name} conversation usage`} data-tokens={usage.tokens} data-cost={usage.cost} title={`${name}: cumulative usage for this conversation, including current generation`}>
+                  <span className="topbar-usage-name">{name}</span>
+                  <span className="topbar-usage-tokens"><Count value={usage.tokens}/> tokens</span>
+                  <span className="topbar-usage-cost">{formatCost(usage.cost)}</span>
+                </div>)}
+              </div>
+
+            </header>
             {(uploads.length > 0 || uploadNote) && (
               <div className="upload-strip" aria-live="polite">
                 {uploads.map((u) => (
