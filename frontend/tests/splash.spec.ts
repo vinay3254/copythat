@@ -21,7 +21,7 @@ test('splash finishes automatically on narrow screens without WebGL', async ({ p
   });
   await page.goto('/');
   await expect(page.getByRole('region', { name: 'CopyThat introduction' })).toBeVisible();
-  await expect(page.locator('.splash-reveal > span')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'CopyThat', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.getByRole('main')).toBeVisible();
 });

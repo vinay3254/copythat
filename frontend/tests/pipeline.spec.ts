@@ -66,7 +66,7 @@ test('pipeline follows actual live operations and switches to completed trace', 
   const headers = { 'X-CopyThat-Request': '1' };
   const session = await (await page.request.post('/api/sessions', { headers, data: { title: 'Live pipeline' } })).json();
   await page.goto('/');
-  await page.getByRole('combobox', { name: 'Conversation', exact: true }).selectOption(session.id);
+  await page.getByRole('navigation', { name: 'Conversations', exact: true }).locator(`[data-session-id="${session.id}"]`).click();
   await page.getByRole('button', { name: 'Pipeline visualizer', exact: true }).click();
   const graph = page.frameLocator('iframe[title="CopyThat pipeline"]');
   await expect(graph.getByRole('heading', { name: 'Budgeted retrieval', exact: true })).toBeVisible();

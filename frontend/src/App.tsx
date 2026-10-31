@@ -16,10 +16,10 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { SplashScreen } from "@/components/SplashScreen";
 import { LoginGate } from "@/components/LoginGate";
 import type { AuthConfig, AuthUser } from "@/lib/api";
-import { ArrowDown, ArrowUpRight, BookOpen, Brain, Check, ChevronRight, CircleHelp, FileText, Layers, MessageCircle, PanelRight, Search, ShieldCheck, SquarePen, ThumbsDown, ThumbsUp, X, Paperclip, X as XIcon } from "lucide-react";
+import { ArrowDown, ArrowUpRight, BookOpen, Brain, Check, ChevronRight, CircleHelp, FileText, Layers, MessageCircle, PanelLeftClose, PanelLeftOpen, PanelRight, Search, ShieldCheck, SquarePen, ThumbsDown, ThumbsUp, X, Paperclip, X as XIcon } from "lucide-react";
 import { PromptInput } from "@/components/ui/ai-chat-input";
 import { DetailsPanel } from "@/components/DetailsPanel";
-import { AssistantOrb } from "@/components/AssistantOrb";
+import { BrandLogo } from "@/components/BrandLogo";
 import { ActivityLog, recordedActivity } from "@/components/ActivityLog";
 import { PhoneConnectModal } from "@/components/PhoneConnectModal";
 import {
@@ -134,6 +134,7 @@ function Workspace() {
   const [showSplash, setShowSplash] = useState(true);
   const finishSplash = useCallback(() => setShowSplash(false), []);
   const [draft, setDraft] = useState("");
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [memoryNote, setMemoryNote] = useState('');
   useEffect(() => {
@@ -573,9 +574,28 @@ function Workspace() {
           Skip to content
         </a>
         <div className="workspace-frame">
+            <aside id="conversation-sidebar" className="conversation-sidebar" aria-label="Chat navigation" hidden={!sidebarOpen}>
+              <div className="conversation-sidebar-brand"><BrandLogo decorative/><span>CopyThat</span></div>
+              {busy ? <button className="new-conversation-button" onClick={() => void remotePost('/api/sessions/' + sessionId + '/stop', {}).catch(() => setRemoteNote('Could not stop search'))}>Stop</button>
+                : <button className="new-conversation-button" onClick={newChat} aria-label="New chat"><SquarePen size={15}/>New chat</button>}
+              <nav className="conversation-list" aria-label="Conversations">
+                <h2 className="conversation-sidebar-heading">Your chats</h2>
+                {sessionList.map(chat => <button key={chat.id} data-session-id={chat.id} className={cn('conversation-list-item', chat.id === sessionId && 'active')} aria-current={chat.id === sessionId ? 'page' : undefined} title={chat.title} onClick={() => setSessionId(chat.id)}><MessageCircle size={14}/><span>{chat.title}</span></button>)}
+                {sessionList.length === 0 && <p className="conversation-list-empty">Your conversations appear here.</p>}
+              </nav>
+              {(presence || remoteNote) && <span role="status">{presence ? 'Phone connected' : ''} {remoteNote}</span>}
+
+            </aside>
           <div className="chat-workspace">
             <header className="app-header">
-              <div className="header-brand"><span className="workspace-logo"><Layers size={20}/></span><span>CopyThat</span></div>
+              <div className="header-brand"><button
+                className="sidebar-toggle"
+                aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+                title={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+                aria-expanded={sidebarOpen}
+                aria-controls="conversation-sidebar"
+                onClick={() => setSidebarOpen(open => !open)}
+              >{sidebarOpen ? <PanelLeftClose size={18}/> : <PanelLeftOpen size={18}/>}</button><BrandLogo className="workspace-brand-logo" decorative/><span>CopyThat</span></div>
               <nav className="header-actions" aria-label="Workspace navigation">
                 <button className="upload-button" onClick={() => setSourcesOpen(true)}><BookOpen size={15}/>MCP Servers</button>
                 <button className="upload-button" aria-label="Pipeline visualizer" onClick={() => setPipelineOpen(true)}><Layers size={15}/><span>Pipeline</span></button>
@@ -599,13 +619,6 @@ function Workspace() {
                 <div id="workspace-device-controls" className="workspace-device-controls"/>
               </div>
             </section>
-            <div className="remote-session-bar">
-              {busy ? <button className="new-conversation-button" onClick={() => void remotePost('/api/sessions/' + sessionId + '/stop', {}).catch(() => setRemoteNote('Could not stop search'))}>Stop</button>
-                : <button className="new-conversation-button" onClick={newChat} aria-label="New chat"><SquarePen size={15}/>New chat</button>}
-              <label>Conversation <select aria-label="Conversation" value={sessionId} onChange={e => setSessionId(e.target.value)}><option value="" disabled>Choose conversation</option>{sessionList.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}</select></label>
-              {(presence || remoteNote) && <span role="status">{presence ? 'Phone connected' : ''} {remoteNote}</span>}
-
-            </div>
             {(uploads.length > 0 || uploadNote) && (
               <div className="upload-strip" aria-live="polite">
                 {uploads.map((u) => (
@@ -623,7 +636,7 @@ function Workspace() {
                   <div className="eyebrow">
                     <span /> YOUR KNOWLEDGE, CONNECTED
                   </div>
-                  <AssistantOrb />
+                  <BrandLogo className="welcome-brand-logo" />
                   <h1>
                     A little context.
                     <br />
