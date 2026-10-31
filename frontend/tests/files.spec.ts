@@ -33,7 +33,8 @@ test('missing PDF asks for upload with no model tokens in Compare', async ({ pag
   const headers = { 'X-CopyThat-Request': '1' };
   const session = await (await page.request.post('/api/sessions', { headers, data: { title: 'Missing PDF' } })).json();
   await page.goto('/');
-  await page.getByRole('combobox', { name: 'Conversation', exact: true }).selectOption(session.id);
+  if (await page.getByRole('button', { name: 'Open sidebar', exact: true }).isVisible()) await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Conversations', exact: true }).locator(`[data-session-id="${session.id}"]`).click();
   await page.request.post(`/api/sessions/${session.id}/ask`, { headers, data: { question: 'Summarize missing-file.pdf', dataset: 'kafka', mode: 'compare' } });
   await expect(page.getByText(/Upload missing-file.pdf first/)).toHaveCount(2);
   const snap = (await (await page.request.get(`/api/sessions/${session.id}`)).json()).messages[0];
@@ -48,7 +49,8 @@ test('PDF briefing ignores unrelated Kafka corpus in both modes', async ({ page 
   const headers = { 'X-CopyThat-Request': '1' };
   const session = await (await page.request.post('/api/sessions', { headers, data: { title: 'PDF briefing' } })).json();
   await page.goto('/');
-  await page.getByRole('combobox', { name: 'Conversation', exact: true }).selectOption(session.id);
+  if (await page.getByRole('button', { name: 'Open sidebar', exact: true }).isVisible()) await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Conversations', exact: true }).locator(`[data-session-id="${session.id}"]`).click();
   await page.request.post(`/api/sessions/${session.id}/ask`, { headers, data: { question: 'give me a briefing about G1.pdf', dataset: 'kafka', mode: 'compare' } });
   await expect(page.getByRole('button', { name: 'Explore details' })).toHaveCount(2, { timeout: 20000 });
   await expect.poll(async () => (await (await page.request.get(`/api/sessions/${session.id}`)).json()).messages[0].status).toBe('done');

@@ -1,6 +1,6 @@
 {
-  "name": "Context Selection Engine",
-  "short_name": "ContextEngine",
+  "name": "CopyThat",
+  "short_name": "CopyThat",
   "description": "Query-aware context selection engine for AI agents",
   "start_url": "/",
   "display": "standalone",
@@ -9,9 +9,9 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/icon.svg",
-      "sizes": "512x512",
-      "type": "image/svg+xml",
+      "src": "/brand-logo.jpeg",
+      "sizes": "1254x1254",
+      "type": "image/jpeg",
       "purpose": "any maskable"
     }
   ]

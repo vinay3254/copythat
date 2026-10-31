@@ -62,13 +62,17 @@ test('paired phone and laptop share the live session and retain answers on reloa
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await phone.emulateMedia({ reducedMotion: 'reduce' });
     await Promise.all([page.goto('/'), phone.goto('/')]);
-    for (const p of [page, phone]) await p.getByRole('combobox', { name: 'Conversation', exact: true }).selectOption(session.id);
+    for (const p of [page, phone]) {
+      if (await p.getByRole('button', { name: 'Open sidebar', exact: true }).isVisible()) await p.getByRole('button', { name: 'Open sidebar', exact: true }).click();
+      await p.getByRole('navigation', { name: 'Conversations', exact: true }).locator(`[data-session-id="${session.id}"]`).click();
+    }
     await expect(page.getByText('Phone connected', { exact: true })).toBeVisible();
     await page.request.post('/api/sessions/' + session.id + '/ask', { headers, data: { question: 'What is the current Orion timeout?', dataset: 'company', mode: 'engine', budget: 2 } });
     await expect(phone.getByText('Laptop · What is the current Orion timeout?', { exact: true })).toBeVisible();
     for (const p of [page, phone]) await expect(p.getByRole('button', { name: 'Explore details' })).toBeVisible({ timeout: 20000 });
     await phone.reload();
-    await phone.getByRole('combobox', { name: 'Conversation', exact: true }).selectOption(session.id);
+    if (await phone.getByRole('button', { name: 'Open sidebar', exact: true }).isVisible()) await phone.getByRole('button', { name: 'Open sidebar', exact: true }).click();
+    await phone.getByRole('navigation', { name: 'Conversations', exact: true }).locator(`[data-session-id="${session.id}"]`).click();
     await expect(phone.getByRole('button', { name: 'Explore details' })).toBeVisible();
     expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   } finally {

@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/components/BrandLogo";
 import { useState } from "react";
 import { Moon, Sun, Terminal, ArrowRight } from "lucide-react";
 import type { AuthConfig, AuthUser } from "@/lib/api";
@@ -55,7 +56,7 @@ export function LoginGate({ dark, onToggleTheme, config, onLoginSuccess }: Login
       <div className="relative w-full max-w-sm rounded-2xl border border-border p-7 shadow-2xl bg-card space-y-6">
         <div className="flex flex-col items-center text-center space-y-3">
           <div className="w-16 h-16 rounded-2xl border border-border bg-background flex items-center justify-center shadow-md p-2">
-            <img src="/logo.png" alt="CopyThat" className="w-12 h-12 object-contain" />
+            <BrandLogo className="login-brand-logo" />
           </div>
           <div>
             <h1 className="text-xl font-semibold tracking-tight text-foreground">Sign in to CopyThat</h1>
