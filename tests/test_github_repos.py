@@ -53,3 +53,12 @@ def test_repo_fetch_uses_mcp_and_indexes_code_beyond_readme(tmp_path):
     reloaded = McpSourceRegistry(tmp_path / 'sources.json')
     assert reloaded.search('github','retrieval budget',1)
     reloaded.close()
+
+
+def test_repository_description_names_folders_and_file_types():
+    from cse.github_repos import describe_repository
+    snapshot = {'content': [{'path': 'PlacementMNIT/app.js'}, {'path': 'PlacementMNIT/README.md'},
+                            {'path': 'internship-portal/src/App.tsx'}, {'path': 'README.md'}]}
+    text = describe_repository('reshma', 'SIH', snapshot)
+    assert text.startswith('Source code and documentation in GitHub repository reshma/SIH')
+    assert 'PlacementMNIT, internship-portal' in text and '.md' in text

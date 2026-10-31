@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 
 type Item={id:string;label:string;target:string;kind:string;status?:string};
-export function AccountResources({source,kind,onSelect}:{source:string;kind:'github'|'supabase'|'gdrive';onSelect:(target:string)=>void}) {
+export function AccountResources({source,kind,onSelect,onLoaded}:{source:string;kind:'github'|'supabase'|'gdrive';onSelect:(target:string,label:string)=>void;onLoaded?:(items:{label:string;target:string}[])=>void}) {
   const [open,setOpen]=useState(false);
   const [items,setItems]=useState<Item[]>([]);
   const [cursor,setCursor]=useState<string|null>(null);
@@ -11,6 +11,9 @@ export function AccountResources({source,kind,onSelect}:{source:string;kind:'git
   const [error,setError]=useState('');
   const [filter,setFilter]=useState('');
   const generation=useRef(0);
+  const report=useRef(onLoaded);
+  report.current=onLoaded;
+  useEffect(()=>{ if(loaded) report.current?.(items); },[items,loaded]);
   const noun=kind==='github'?'repositories':kind==='supabase'?'projects':'files';
   async function load(next?:string) {
     const run=++generation.current;
@@ -39,7 +42,7 @@ export function AccountResources({source,kind,onSelect}:{source:string;kind:'git
       {error && <p role="alert" className="text-xs text-bad">{error}</p>}
       {busy && <p role="status" className="text-xs">Loading account {noun}…</p>}
       <ul className="account-resource-list">{shown.map(item=><li key={item.id}>
-        <button type="button" disabled={item.kind==='folder'} aria-label={`Use ${item.label}`} onClick={()=>onSelect(item.target)}>
+        <button type="button" disabled={item.kind==='folder'} aria-label={`Use ${item.label}`} onClick={()=>onSelect(item.target,item.label)}>
           <span>{item.label}</span><small>{item.kind==='folder'?'Folder — choose a file':item.status || item.kind}</small>
         </button>
       </li>)}</ul>

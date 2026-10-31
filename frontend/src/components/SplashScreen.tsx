@@ -1,17 +1,15 @@
 import { useEffect } from "react";
-import { CopyThatLogo } from "@/components/CopyThatLogo";
+import { ParticleLogoReveal } from "@/components/ui/ParticleLogoReveal";
 
 interface SplashScreenProps {
   dark: boolean;
   onComplete: () => void;
 }
 
-const WORD = "CopyThat".split("");
-
-export function SplashScreen({ onComplete }: SplashScreenProps) {
+export function SplashScreen({ dark, onComplete }: SplashScreenProps) {
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let timer = window.setTimeout(onComplete, media.matches ? 500 : 3600);
+    let timer = window.setTimeout(onComplete, media.matches ? 500 : 4200);
     const onMotionChange = () => {
       if (!media.matches) return;
       window.clearTimeout(timer);
@@ -26,17 +24,9 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
 
   return (
     <section className="splash-screen" aria-label="CopyThat introduction" onClick={onComplete}>
-      <div className="splash-stage">
-        <div className="splash-reveal" role="img" aria-label="CopyThat">
-          <CopyThatLogo className="splash-logo" role="presentation" aria-hidden="true" />
-          <span aria-hidden="true">
-            {WORD.map((letter, i) => (
-              <span key={i} className="splash-letter" style={{ animationDelay: `${1.15 + i * 0.06}s` }}>
-                {letter}
-              </span>
-            ))}
-          </span>
-        </div>
+      <ParticleLogoReveal dark={dark} onComplete={onComplete} />
+      <div className="splash-caption">
+        <p className="splash-title">CopyThat</p>
         <p className="splash-subtitle">The right context. Clearer answers.</p>
       </div>
     </section>

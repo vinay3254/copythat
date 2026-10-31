@@ -1,6 +1,7 @@
 import { MemoryPanel, remember } from './components/MemoryPanel';
 import { WorkspaceAccount } from '@/components/WorkspaceAccount';
-import { RemoteGate } from './components/RemoteControl';
+import { SourcePicker } from '@/components/SourcePicker';
+import { RemoteGate, isRefusal } from './components/RemoteControl';
 import { get, remotePost, type RemoteSession } from './lib/remote';
 import { McpSourcesPanel } from './components/McpSourcesPanel';
 import {
@@ -212,6 +213,19 @@ function Workspace() {
   const [session, setSession] = useState({ tokens: 0, cost: 0 });
   const [busy, setBusy] = useState(false);
   const [sessionId, setSessionId] = useState('');
+  // "Answer from" per conversation; '' holds the choice for a chat not created yet.
+  const [scopes, setScopes] = useState<Record<string, string[]>>(() => {
+    try { return JSON.parse(localStorage.getItem('cse.scopes') || '{}'); } catch { return {}; }
+  });
+  const scope = scopes[sessionId] ?? null;
+  function changeScope(value: string[] | null) {
+    setScopes(prev => {
+      const next = { ...prev };
+      if (value) next[sessionId] = value; else delete next[sessionId];
+      try { localStorage.setItem('cse.scopes', JSON.stringify(next)); } catch { /* storage unavailable */ }
+      return next;
+    });
+  }
   const [sessionList, setSessionList] = useState<{ id: string; title: string }[]>([]);
   const [presence, setPresence] = useState(false);
   const [remoteNote, setRemoteNote] = useState('');
@@ -282,7 +296,7 @@ function Workspace() {
       setRemoteNote('Reconnecting…');
       refresh();
       if (!reconnectTimer) reconnectTimer = setInterval(refresh, 1500);
-      void get('/api/remote/whoami').catch(() => location.reload());
+      void get('/api/remote/whoami').catch(e => { if (isRefusal(e)) location.reload(); });
     };
     return () => { active = false; clearTimeout(timer); clearInterval(reconnectTimer); events.close(); };
   }, [sessionId]);
@@ -383,8 +397,10 @@ function Workspace() {
       if (!sid) {
         const created = await remotePost<RemoteSession>('/api/sessions', {});
         sid = created.id; setSessionId(sid);
+        if (scope) setScopes(prev => ({ ...prev, [sid]: scope }));
       }
-      await remotePost('/api/sessions/' + sid + '/ask', { question: q, budget: BUDGET[effort] ?? 6, mode, dataset });
+      const known = scope?.filter(name => meta?.sources.some(src => src.name === name));
+      await remotePost('/api/sessions/' + sid + '/ask', { question: q, budget: BUDGET[effort] ?? 6, mode, dataset, ...(known?.length ? { sources: known } : {}) });
       setDraft('');
     } catch (e) { setRemoteNote(e instanceof Error ? e.message : 'Could not queue question'); }
   }
@@ -574,6 +590,7 @@ function Workspace() {
                 try { localStorage.setItem('cse.dataset',e.target.value); } catch { /* storage unavailable */ }
               }}>{(meta?.datasets || [{id:'company',label:'Company'}, {id:'kafka',label:'Apache Kafka (real)'}]).map(d => <option key={d.id} value={d.id}>{d.label}</option>)}</select></label>
               <span className="workspace-record-count">{meta?.record_count?.toLocaleString() || '—'} records</span>
+              <SourcePicker sources={meta?.sources ?? []} value={scope} onChange={changeScope} disabled={busy} />
               <div className="workspace-health">
                 <span className="session-usage" aria-label="Session usage" data-tokens={session.tokens} title="Conversation total">
                   {session.tokens.toLocaleString('en-US')} tokens · {formatCost(session.cost)}

@@ -28,6 +28,8 @@ const variable = (value: string) => /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/.exec(value)
 
 export function McpSourcesPanel({ onChange }: { onChange: () => void }) {
   const [selectedTargets, setSelectedTargets] = useState<Record<string,string>>({});
+  const [selectedLabels, setSelectedLabels] = useState<Record<string,string>>({});
+  const [loadedItems, setLoadedItems] = useState<Record<string,{label:string;target:string}[]>>({});
   const [sources, setSources] = useState<McpSource[]>([]);
   const [presets, setPresets] = useState<McpSource[]>([]);
   const [draft, setDraft] = useState<McpSource | null>(null);
@@ -76,10 +78,11 @@ export function McpSourcesPanel({ onChange }: { onChange: () => void }) {
         {source.last_error && <p role="status">{source.last_error}</p>}
         {(source.selection || source.name.toLowerCase().startsWith('github') || source.url?.includes('githubcopilot.com')) &&
           <AccountResources source={source.name} kind={source.selection?.provider || 'github'}
-            onSelect={target => setSelectedTargets(previous => ({...previous,[source.name]:target}))} />}
+            onSelect={(target, label) => { setSelectedTargets(previous => ({...previous,[source.name]:target})); setSelectedLabels(previous => ({...previous,[source.name]:label})); }}
+            onLoaded={items => setLoadedItems(previous => ({...previous,[source.name]:items}))} />}
         {(source.name.toLowerCase().startsWith('github') || source.url?.includes('githubcopilot.com')) &&
           <RepositoryPicker selectedTarget={selectedTargets[source.name]} source={source.name} initial={source.repository || (source.extra_args?.owner && source.extra_args?.repo ? { owner: String(source.extra_args.owner), repo: String(source.extra_args.repo) } : undefined)} onReady={refreshRepo} />}
-        {source.selection && <SourceScopePicker selectedTarget={selectedTargets[source.name]} source={source.name} selection={source.selection} onConnected={refreshRepo} />}
+        {source.selection && <SourceScopePicker selectedTarget={selectedTargets[source.name]} selectedLabel={selectedLabels[source.name]} known={loadedItems[source.name] || []} source={source.name} selection={source.selection} onConnected={refreshRepo} />}
         <details className="mcp-server-management"><summary>Manage connection</summary><div className="mcp-server-actions">
           <button disabled={working} onClick={() => run(async () => {
             const result = await request('sources/test', { name: source.name, query });

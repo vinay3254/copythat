@@ -42,6 +42,7 @@ from cse.uploads import MAX_BYTES, UploadStore, UploadsConnector, UploadedDocume
 from cse.mcp_sources import McpSourceRegistry, McpSourcesConnector, presets
 from cse.ui_data import evidence_rows, ranking_rows, round_rows, support_history
 import secrets
+from cse.scope import ScopedConnector, parse_sources
 from cse.auth import (
     AuthStore,
     AuthUser,
@@ -227,7 +228,7 @@ class WebApp:
             return make_b1(self.connector, decider, llm, self.combiner, self.settings, self.today), decider
         return NaiveBaseline(self.connector, llm, self.settings), decider
 
-    def ask(self, question: str, budget: int | None = None, compare: list[str] | None = None, adaptive: bool = False, mode: str = "engine", progress=None) -> dict:
+    def ask(self, question: str, budget: int | None = None, compare: list[str] | None = None, adaptive: bool = False, mode: str = "engine", progress=None, sources: list[str] | None = None) -> dict:
         if mode not in ("engine", "llm_sql", "long_context", "compare"):
             raise ValueError("Invalid mode")
         names = ["engine", "long_context"] if mode == "compare" else [mode]
@@ -275,7 +276,8 @@ class WebApp:
             return response if mode == 'compare' else response[mode]
 
         def run(name: str):
-            if name != 'engine':
+            reason = 'answer reuse skipped: question limited to picked sources' if sources else ''
+            if name != 'engine' and not sources:
                 hit, reason = self.memory.reuse(question, self.settings.dataset + ':' + name, self.connector)
                 if hit:
                     from datetime import datetime
@@ -293,6 +295,8 @@ class WebApp:
                         progress('system_done', {'system': name, 'response': response})
                     return response
             system, decider = self._system(name, adaptive)
+            if sources and focused is None:
+                system.connector = ScopedConnector(system.connector, sources)
             if focused is not None and name != 'llm_sql':
                 system.connector = focused
                 system.settings = replace(system.settings, top_k=max(system.settings.top_k, min(len(focused.records), 40)))
@@ -305,7 +309,7 @@ class WebApp:
                     progress(event, {**payload, "system": name})
             result, trace = system.run(run_question, budget, progress=notify)
             result.question = question
-            if name != 'engine':
+            if name != 'engine' and not sources:
                 trace.add('memory_miss', reason=reason)
                 self.memory.save_answer(result, self.settings.dataset + ':' + name, self.connector, baseline=getattr(system, 'answer_snapshot', None))
                 trace.save(self.settings.trace_dir)
@@ -781,6 +785,7 @@ def make_handler(app: WebApp, static_dir: Path):
                 mode = body.get("mode", "engine")
                 if mode not in ("engine", "llm_sql", "long_context", "compare"):
                     return self._json(400, {"error": "mode must be engine, llm_sql, long_context, or compare"})
+                scope = body.get("sources")
                 if mode in ("llm_sql", "compare") and not hasattr(request_app.connector, "connect"):
                     return self._json(400, {"error": "Standard LLM requires a SQLite dataset"})
                 compare = [str(c) for c in body.get("compare", [])][:2]
@@ -804,7 +809,7 @@ def make_handler(app: WebApp, static_dir: Path):
                             self.wfile.write(data)
                             self.wfile.flush()
                     try:
-                        out = request_app.ask(question, budget, compare, bool(body.get('adaptive')), mode=mode, progress=send)
+                        out = request_app.ask(question, budget, compare, bool(body.get('adaptive')), mode=mode, progress=send, sources=scope)
                         send('done', out)
                     except (BrokenPipeError, ConnectionResetError):
                         pass
@@ -815,7 +820,7 @@ def make_handler(app: WebApp, static_dir: Path):
                             pass
                     return
                 try:
-                    return self._json(200, request_app.ask(question, body.get("budget"), compare, bool(body.get("adaptive")), mode=mode))
+                    return self._json(200, request_app.ask(question, body.get("budget"), compare, bool(body.get("adaptive")), mode=mode, sources=scope))
                 except Exception as exc:  # report, don't crash the server mid-demo
                     return self._json(500, {"error": "The search could not finish. Please try again."})
             if self.path == "/api/uploads/delete":

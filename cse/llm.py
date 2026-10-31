@@ -36,8 +36,16 @@ def parse_citations(text: str, allowed: set[str]) -> list[str]:
     return out
 
 
-def normalize_citations(text: str, allowed: set[str]) -> str:
-    return _CITE.sub(lambda match: ' '.join(f'[{cid}]' for cid in parse_citations(match[0], allowed)), text)
+def normalize_citations(text: str, allowed: set[str], named: set[str] = frozenset()) -> str:
+    """Keep allowed citations as [ID]. IDs the writer was told about (outdated records) stay as plain
+    text; any other bracketed ID is invented and is dropped."""
+    def replace(match):
+        parts = [p.strip() for p in match[1].split(',') if p.strip()]
+        cited = ' '.join(f'[{p}]' for p in dict.fromkeys(parts) if p in allowed)
+        named = ', '.join(p for p in dict.fromkeys(parts) if p not in allowed and p in mentioned)
+        return ' '.join(x for x in (named, cited) if x)
+    mentioned = named
+    return _CITE.sub(replace, text)
 
 
 def build_prompt(question: str, evidence: list[Evidence], note: str) -> str:
@@ -187,7 +195,8 @@ class LLMClient:
         if not text:
             return "", []
         allowed = {e.record.id for e in evidence}
-        return normalize_citations(text, allowed), parse_citations(text, allowed)
+        named = set(re.findall(r"[A-Za-z0-9_.:-]+", note))  # outdated records the note names
+        return normalize_citations(text, allowed, named), parse_citations(text, allowed)
 
     def clarify(self, question: str, readings: list[str]) -> str:
         user = f"Question: {question}\nPossible readings: {'; '.join(readings) or 'unknown'}"

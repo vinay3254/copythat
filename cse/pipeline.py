@@ -53,6 +53,12 @@ def claim_fact_query(question):
     return question
 
 
+def _said(evidence, record_id, limit=200):
+    e = evidence.get(record_id)
+    text = " ".join(e.record.text.split()) if e else ""
+    return text[:limit].replace('"', "'")
+
+
 def is_refusal(text: str) -> bool:
     """The answer writer refused (it was told to reply exactly "insufficient evidence").
     An answer that merely mentions the phrase, e.g. quoting a requirement, is not a refusal."""
@@ -106,12 +112,16 @@ class Engine:
         return order, probs
 
     def _check(
-        self, query: str, usable: list[Evidence], unresolved: list[Conflict], trace: Trace
+        self, query: str, usable: list[Evidence], unresolved: list[Conflict], trace: Trace, outdated: list[tuple[Evidence, str]] = ()
     ) -> tuple[float, float]:
         if not usable:
             return 0.0, 0.0
         lines = [f"Today: {self.today.isoformat()}", f"Query: {query}", "Accepted evidence:"]
         lines += [e.record.render() for e in usable]
+        if outdated:
+            # Questions about what changed need the older values; they are context, not the current answer.
+            lines.append("Outdated records, contradicted by the accepted evidence named after each:")
+            lines += [f"{e.record.render()} (outdated; contradicted by {winner})" for e, winner in outdated]
         if unresolved:
             lines.append("Unresolved contradictions: " + "; ".join(f"{a} vs {b}" for a, b, _ in unresolved))
         texts = " ".join(e.record.text for e in usable)
@@ -317,7 +327,8 @@ class Engine:
                 if conflicts:
                     # Resolution may remove evidence, or leave contradictions. Never
                     # reuse a sufficiency judgment made on a different evidence set.
-                    p_suf, p_under = self._check(question, usable, unresolved, trace)
+                    p_suf, p_under = self._check(question, usable, unresolved, trace,
+                                                 [(evidence[l], w) for l, w in losers.items() if l in evidence])
                 elif assessment:
                     p_suf = float(assessment["sufficient"]["noul"])
                     p_under = float(assessment["underspecified"]["noul"])
@@ -388,7 +399,9 @@ class Engine:
                 self._explain(probs, searched, []),
             )
         stale = {e.record.id: e.superseded_by for e in usable if e.superseded_by}
-        notes = [f"{l} is contradicted by {w} (fresher or more authoritative)" for l, w in losers.items()]
+        # Quote what each outdated record says, so the answer can explain it without citing it as support.
+        notes = [f"{l} is contradicted by {w} (fresher or more authoritative); it said: \"{_said(evidence, l)}\""
+                 for l, w in losers.items()]
         notes += [f"{old} is outdated, superseded by {new}" for old, new in stale.items()]
         note = " ".join([note] + notes).strip()
         if memory_context:

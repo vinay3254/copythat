@@ -9,12 +9,18 @@ type Device = { id: string; name: string; paired_at: number; last_seen: number; 
 type Pending = { id: string; code: string; name: string; expires: number };
 let pairingRequest: Promise<Pending> | null = null;
 
+/** True when the server answered and said no, as opposed to being unreachable or restarting. */
+export function isRefusal(error: unknown) {
+  return error instanceof Error && /^HTTP 40[13]$/.test(error.message);
+}
+
 export function RemoteGate({ children }: { children: ReactNode }) {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [note, setNote] = useState('Connecting to CopyThat…');
   useEffect(() => {
     let active = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     const link = new URLSearchParams(location.hash.slice(1)).get('pair');
     if (link && !pairingRequest) {
       history.replaceState(null, '', location.pathname);
@@ -23,9 +29,15 @@ export function RemoteGate({ children }: { children: ReactNode }) {
     if (pairingRequest) {
       pairingRequest.then(p => { if (active) { setPending(p); setNote('Compare this code with the laptop, then approve there.'); } }).catch(() => { if (active) setNote('Pairing link expired or rate limited. Open a fresh link from the laptop.'); });
     } else {
-      get<Identity>('/api/remote/whoami').then(i => { if (active) setIdentity(i); }).catch(() => { if (active) setNote('On the laptop, open Connect phone and scan its pairing QR code.'); });
+      // Only a refusal means this device is not paired; a restarting server just needs another try.
+      const check = () => get<Identity>('/api/remote/whoami').then(i => { if (active) setIdentity(i); }).catch((e: unknown) => {
+        if (!active) return;
+        if (isRefusal(e)) setNote('On the laptop, open Connect phone and scan its pairing QR code.');
+        else { setNote('Reconnecting to CopyThat…'); retry = setTimeout(check, 2000); }
+      });
+      void check();
     }
-    return () => { active = false; };
+    return () => { active = false; clearTimeout(retry); };
   }, []);
   useEffect(() => {
     if (!pending) return;
@@ -38,7 +50,8 @@ export function RemoteGate({ children }: { children: ReactNode }) {
     }, 1000);
     return () => clearInterval(timer);
   }, [pending]);
-  if (!identity) return <main className="pair-screen"><h1>Pair CopyThat</h1><p role="status">{note}</p>{pending && <strong className="pair-code">{pending.code}</strong>}</main>;
+  const waiting = note === 'Connecting to CopyThat…' || note === 'Reconnecting to CopyThat…';
+  if (!identity) return <main className="pair-screen"><h1>{waiting ? 'CopyThat' : 'Pair CopyThat'}</h1><p role="status">{note}</p>{pending && <strong className="pair-code">{pending.code}</strong>}</main>;
   return <>{children}<RemotePanel identity={identity} /></>;
 }
 

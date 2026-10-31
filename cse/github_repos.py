@@ -11,6 +11,7 @@ import re
 import tempfile
 import threading
 import time
+from collections import Counter
 from contextlib import AsyncExitStack
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote, urlsplit
@@ -24,6 +25,19 @@ MAX_FILE_BYTES = 200_000
 MAX_BYTES = 8_000_000
 SKIP_DIRS = {'.git', '.venv', 'venv', 'node_modules', '.next', 'dist', 'build', '__pycache__', 'traces', 'reports', 'web'}
 EXTENSIONS = {'.py','.js','.ts','.tsx','.jsx','.md','.txt','.json','.yaml','.yml','.toml','.ini','.cfg','.html','.css','.scss','.sql','.sh','.go','.rs','.java','.rb','.php','.c','.cpp','.h','.vue','.svelte','.xml','.rst'}
+
+
+def describe_repository(owner, repo, snapshot):
+    """Routing sees only this text, so name what the repository holds: top folders and file types."""
+    paths = [f.get('path', '') for f in snapshot.get('content', []) if isinstance(f, dict)]
+    folders = list(dict.fromkeys(p.split('/', 1)[0] for p in paths if '/' in p))
+    kinds = Counter(Path(p).suffix.lower() for p in paths if Path(p).suffix)
+    text = f"Source code and documentation in GitHub repository {owner}/{repo}"
+    if folders:
+        text += ". Folders and projects: " + ", ".join(folders[:12])
+    if kinds:
+        text += ". Files: " + ", ".join(k for k, _ in kinds.most_common(6))
+    return text[:600]
 
 
 def parse_repository(value):
@@ -144,7 +158,7 @@ class RepositoryImports:
                     temp.replace(self._path(name))
                     self._index(name,snapshot)
                 cfg.update(adapter='github_repository', search_tool='get_file_contents', query_arg=None, enabled=True,
-                           description=f"Source code and documentation in GitHub repository {owner}/{repo}",
+                           description=describe_repository(owner, repo, snapshot),
                            note='Repository source files fetched through MCP; searches use the indexed commit snapshot.',
                            extra_args={'owner':owner,'repo':repo}, repository={'owner':owner,'repo':repo})
                 self.registry.add(cfg)
