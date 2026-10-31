@@ -105,6 +105,8 @@ def test_web_progress_is_running_usage_and_final_response(tmp_path):
             self.cost_usd += .001
             return super().answer(*args)
     web = WebApp(Settings(trace_dir=tmp_path, report_dir=tmp_path), MockConnector(), Combiner(), make_jev, lambda: Metered(cite_all))
+    # This test measures model progress isolation; reuse has its own zero-token tests.
+    web.memory.set_settings(answer_reuse=False)
     events = []
     out = web.ask('What is the current login session timeout?', 2, progress=lambda e, d: events.append((e, d)))
     usage = [d for e, d in events if e == 'usage']
@@ -125,6 +127,8 @@ def test_parallel_web_users_isolate_progress(tmp_path):
             self.cost_usd += .002
             return super().answer(*args)
     web = WebApp(Settings(trace_dir=tmp_path, report_dir=tmp_path), MockConnector(), Combiner(), make_jev, lambda: Metered(cite_all))
+    # This test measures model progress isolation; reuse has its own zero-token tests.
+    web.memory.set_settings(answer_reuse=False)
     def run(_):
         events = []
         out = web.ask('What is the current login session timeout?', 2, progress=lambda e, d: events.append((e, d)))
@@ -325,3 +329,9 @@ def test_retained_feedback_runs_are_bounded(tmp_path):
         web._response('engine', Result(question=f'q{i}', action='withheld', answer='No evidence'), trace, False)
     assert len(web.runs) == 1000
     assert first not in web.runs
+
+
+def test_grouped_citations_preserve_all_known_evidence_ids():
+    from cse.llm import parse_citations
+    assert parse_citations('Sources [U-G1-3, U-G1-4] and [T-1].', {'U-G1-3', 'U-G1-4', 'T-1'}) == ['U-G1-3', 'U-G1-4', 'T-1']
+    assert parse_citations('Sources [U-G1-3, FAKE].', {'U-G1-3'}) == ['U-G1-3']

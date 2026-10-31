@@ -105,3 +105,5 @@ class Result(BaseModel):
     latency_breakdown: dict[str, float] = Field(default_factory=dict)
     latency_s: float = 0.0
     trace_id: str | None = None
+    memory_checked: str | None = None
+    remembered: bool = False

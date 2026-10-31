@@ -1,13 +1,19 @@
+import { AccountResources } from '@/components/AccountResources';
+import { SourceScopePicker, type SourceSelection } from '@/components/SourceScopePicker';
 import { remotePost } from '@/lib/remote';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { RepositoryPicker, type RepositoryState } from '@/components/RepositoryPicker';
 
 export type McpSource = {
   name: string; description: string; transport: 'stdio' | 'http'; enabled: boolean;
   command?: string; args?: string[]; env?: Record<string, string>; url?: string;
-  headers?: Record<string, string>; search_tool?: string; query_arg?: string;
+  headers?: Record<string, string>; search_tool?: string; query_arg?: string | null;
+  query_prefix?: string;
   extra_args?: Record<string, unknown>; field_map?: Record<string, string>;
   confirmed_absolute_command?: boolean; status?: string; tool_used?: string;
   last_error?: string; variables?: Record<string, boolean>; note?: string;
+  repository?: RepositoryState;
+  selection?: SourceSelection;
 };
 type SourceReply = { sources: McpSource[]; presets: McpSource[]; ok: boolean; preview: { text: string }[]; tool_used: string };
 async function request(path: string, body?: unknown): Promise<SourceReply> {
@@ -21,6 +27,9 @@ const blank: McpSource = { name: '', description: '', transport: 'stdio', comman
 const variable = (value: string) => /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/.exec(value)?.[1] || '';
 
 export function McpSourcesPanel({ onChange }: { onChange: () => void }) {
+  const [selectedTargets, setSelectedTargets] = useState<Record<string,string>>({});
+  const [selectedLabels, setSelectedLabels] = useState<Record<string,string>>({});
+  const [loadedItems, setLoadedItems] = useState<Record<string,{label:string;target:string}[]>>({});
   const [sources, setSources] = useState<McpSource[]>([]);
   const [presets, setPresets] = useState<McpSource[]>([]);
   const [draft, setDraft] = useState<McpSource | null>(null);
@@ -30,10 +39,11 @@ export function McpSourcesPanel({ onChange }: { onChange: () => void }) {
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false);
   const [query, setQuery] = useState('context');
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     const [list, choices] = await Promise.all([request('sources'), request('presets')]);
     setSources(list.sources); setPresets(choices.presets);
-  };
+  }, []);
+  const refreshRepo = useCallback(() => { void refresh(); onChange(); }, [refresh, onChange]);
   useEffect(() => { refresh().catch(e => setNote(String(e.message))); }, []);
   const run = async (action: () => Promise<void>) => {
     setWorking(true); setNote('');
@@ -46,7 +56,7 @@ export function McpSourcesPanel({ onChange }: { onChange: () => void }) {
     setEnvNames(JSON.stringify(Object.fromEntries(Object.entries(source.env || {}).map(([k, v]) => [k, variable(v)])), null, 2));
     setHeaderNames(JSON.stringify(Object.fromEntries(Object.entries(source.headers || {}).map(([k, v]) => [k, variable(v)])), null, 2));
     setAdvanced(JSON.stringify({ args: source.args || [], search_tool: source.search_tool || undefined,
-      query_arg: source.query_arg || undefined, extra_args: source.extra_args || {}, field_map: source.field_map || {} }, null, 2));
+      query_arg: source.query_arg === null ? null : source.query_arg || undefined, query_prefix: source.query_prefix || undefined, extra_args: source.extra_args || {}, field_map: source.field_map || {} }, null, 2));
   };
   const refs = (raw: string, headers = false) => {
     const names = JSON.parse(raw);
@@ -56,16 +66,24 @@ export function McpSourcesPanel({ onChange }: { onChange: () => void }) {
       return [key, (headers && key.toLowerCase() === 'authorization' ? 'Bearer ' : '') + '${' + name + '}'];
     }));
   };
-  return <section aria-label="MCP servers" className="mt-6">
-    <div className="flex justify-between items-center"><h3>MCP servers</h3>
-      <button disabled={working} onClick={() => choose(blank)}>Add source</button></div>
+  return <section aria-label="MCP servers" className="mcp-connections">
+    <div className="flex justify-between items-center"><h3>Connections</h3>
+      <button disabled={working} onClick={() => choose(blank)}>Add server</button></div>
     {sources.map(source => <div className="source-card" key={source.name}>
-      <span className={'source-dot ' + (source.status === 'connected' ? '' : 'disconnected')} />
-      <div className="min-w-0"><h3>{source.name}</h3><p>{source.description}</p>
-        <small>{source.status} {source.tool_used && `· ${source.tool_used}`}</small>
-        {Object.entries(source.variables || {}).map(([name, set]) => <div key={name}><small>{name}: {set ? 'set' : 'not set'}</small></div>)}
+      <div className="min-w-0 flex-1"><div className="mcp-server-heading"><h3>{source.name}</h3><span className="mcp-status">{source.status}</span></div><p>{source.description}</p>
+        <details className="mcp-connection-details"><summary>Connection details</summary>
+          {source.tool_used && <small>Tool: {source.tool_used}</small>}
+          {Object.entries(source.variables || {}).map(([name, set]) => <div key={name}><small>{name}: {set ? 'set' : 'not set'}</small></div>)}
+        </details>
         {source.last_error && <p role="status">{source.last_error}</p>}
-        <div className="flex gap-3 mt-2">
+        {(source.selection || source.name.toLowerCase().startsWith('github') || source.url?.includes('githubcopilot.com')) &&
+          <AccountResources source={source.name} kind={source.selection?.provider || 'github'}
+            onSelect={(target, label) => { setSelectedTargets(previous => ({...previous,[source.name]:target})); setSelectedLabels(previous => ({...previous,[source.name]:label})); }}
+            onLoaded={items => setLoadedItems(previous => ({...previous,[source.name]:items}))} />}
+        {(source.name.toLowerCase().startsWith('github') || source.url?.includes('githubcopilot.com')) &&
+          <RepositoryPicker selectedTarget={selectedTargets[source.name]} source={source.name} initial={source.repository || (source.extra_args?.owner && source.extra_args?.repo ? { owner: String(source.extra_args.owner), repo: String(source.extra_args.repo) } : undefined)} onReady={refreshRepo} />}
+        {source.selection && <SourceScopePicker selectedTarget={selectedTargets[source.name]} selectedLabel={selectedLabels[source.name]} known={loadedItems[source.name] || []} source={source.name} selection={source.selection} onConnected={refreshRepo} />}
+        <details className="mcp-server-management"><summary>Manage connection</summary><div className="mcp-server-actions">
           <button disabled={working} onClick={() => run(async () => {
             const result = await request('sources/test', { name: source.name, query });
             setNote(JSON.stringify(result, null, 2));
@@ -75,14 +93,14 @@ export function McpSourcesPanel({ onChange }: { onChange: () => void }) {
           })}>{source.enabled ? 'Disable' : 'Enable'}</button>
           <button disabled={working} onClick={() => choose(source)}>Edit</button>
           <button disabled={working} onClick={() => run(async () => { await request('sources/delete', { name: source.name }); })}>Remove</button>
-        </div>
+        </div></details>
       </div>
     </div>)}
-    <label className="block mt-3 text-sm">Sample query for Test<input className="mcp-input" value={query} onChange={e => setQuery(e.target.value)} /></label>
+    <details className="mcp-diagnostics"><summary>Diagnostic options</summary><label className="block mt-3 text-sm">Sample query for Test<input className="mcp-input" value={query} onChange={e => setQuery(e.target.value)} /></label></details>
     {draft && <form className="mcp-form" onSubmit={e => {
       e.preventDefault(); run(async () => {
         const extra = JSON.parse(advanced);
-        const allowed = ['args', 'search_tool', 'query_arg', 'extra_args', 'field_map'];
+        const allowed = ['args', 'search_tool', 'query_arg', 'query_prefix', 'extra_args', 'field_map'];
         if (Object.keys(extra).some(k => !allowed.includes(k))) throw new Error('Use the named fields for transport and environment settings.');
         await request('sources', { ...draft, ...extra, env: refs(envNames), headers: refs(headerNames, true) });
         setDraft(null);

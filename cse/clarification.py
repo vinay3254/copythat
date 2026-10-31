@@ -12,6 +12,9 @@ def record_readings(records):
             label = f"{fields['name']}, the {fields['role']} on {fields['team']}"
         elif record.source == 'projects' and 'name' in fields:
             label = f"{fields['name']} ({fields.get('status', 'status unknown')})"
+        elif record.kind == 'mcp':
+            # Repository and drive rows start with their path or title; the body is not a label.
+            label = record.text.strip().split('\n', 1)[0].strip()[:140]
         else:
             label = fields.get('title') or fields.get('text') or fields.get('body') or record.text
             label = _ID.sub('', label)

@@ -837,9 +837,8 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
       setEffortIndex((prev) => (prev + 1) % efforts.length);
     };
 
-    const uploadInputRef = useRef<HTMLInputElement>(null);
     const openFileChooser = (e: React.MouseEvent) => {
-      if (onUploadFiles) { e.stopPropagation(); uploadInputRef.current?.click(); return; }
+      if (onUploadFiles) { e.stopPropagation(); fileInputRef.current?.click(); return; }
       e.stopPropagation();
       fileInputRef.current?.click();
     };
@@ -847,6 +846,11 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
     const handleFilesChosen = async (
       e: React.ChangeEvent<HTMLInputElement>,
     ) => {
+      if (onUploadFiles || onUpload) {
+        if (e.target.files?.length) (onUploadFiles || onUpload)?.(e.target.files);
+        e.target.value = '';
+        return;
+      }
       const files = Array.from(e.target.files ?? []).filter((f) =>
         f.type.startsWith("image/"),
       );
@@ -922,6 +926,17 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
             internalContainerRef.current = node;
           }}
           onBlur={handleBlur}
+          onDragOver={e => { if (onUploadFiles && e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
+          onDrop={e => {
+            if (onUploadFiles && e.dataTransfer.files.length) {
+              e.preventDefault(); e.stopPropagation(); onUploadFiles(e.dataTransfer.files);
+            }
+          }}
+          onPaste={e => {
+            if (onUploadFiles && e.clipboardData.files.length) {
+              e.preventDefault(); onUploadFiles(e.clipboardData.files);
+            }
+          }}
           className={cn("relative flex flex-col w-full", className)}
           style={{
             maxWidth: expanded ? expandedWidth : collapsedWidth,
@@ -933,24 +948,14 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept={hasUpload ? uploadAccept : "image/*"}
             multiple
             onChange={handleFilesChosen}
             className="hidden"
             tabIndex={-1}
             aria-hidden="true"
           />
-          {onUploadFiles && (
-            <input
-              ref={uploadInputRef}
-              type="file"
-              multiple
-              accept={uploadAccept}
-              className="hidden"
-              aria-hidden="true"
-              onChange={(e) => { if (e.target.files?.length) onUploadFiles(e.target.files); e.target.value = ""; }}
-            />
-          )}
+
 
           {/* Independent Attachment Tab (Slides up from behind the prompt input) */}
           <div
@@ -1118,7 +1123,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                   : "opacity-0 blur-sm translate-y-2 pointer-events-none",
               )}
             >
-              <div className="relative">
+              {models.length > 1 && <div className="relative">
                 <button
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
@@ -1202,7 +1207,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                     ))}
                   </div>
                 </div>
-              </div>
+              </div>}
 
               <button
                 type="button"
@@ -1233,7 +1238,7 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
             </div>
 
             {hasUpload && (
-              <label
+              <button type="button" onClick={() => fileInputRef.current?.click()}
                 onMouseDown={(e) => {
                   e.stopPropagation();
                 }}
@@ -1242,20 +1247,8 @@ export const PromptInput = React.forwardRef<HTMLDivElement, PromptInputProps>(
                 aria-label="Upload documents or images"
               >
                 <PlusIcon />
-                <input
-                  type="file"
-                  multiple
-                  hidden
-                  accept={uploadAccept || ".pdf,.docx,.txt,.md,.csv,.json,.log,.png,.jpg,.jpeg,.webp"}
-                  onChange={(e) => {
-                    if (e.target.files) {
-                      if (onUpload) onUpload(e.target.files);
-                      else if (onUploadFiles) onUploadFiles(e.target.files);
-                    }
-                    e.target.value = "";
-                  }}
-                />
-              </label>
+
+              </button>
             )}
 
             {/* Audio Wave Visualizer Overlay positioned precisely to the left of the mic button */}

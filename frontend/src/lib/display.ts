@@ -42,7 +42,12 @@ export function displayPayload(value: unknown): unknown {
   return value;
 }
 
+// Rupees per US dollar for the ₹ figure shown next to each cost. Approximate; update when the rate moves.
+export const INR_PER_USD = 88;
+
 export function formatCost(value: number) {
-  if (value > 0 && value < 0.00001) return '<$0.00001';
-  return '$' + value.toLocaleString('en-US', { maximumFractionDigits: 5 });
+  const usd = value > 0 && value < 0.00001 ? '<$0.00001' : '$' + value.toLocaleString('en-US', { maximumFractionDigits: 5 });
+  const inr = value * INR_PER_USD;
+  const rupees = inr > 0 && inr < 0.001 ? '<₹0.001' : '₹' + inr.toLocaleString('en-IN', { maximumFractionDigits: inr < 1 ? 3 : 2 });
+  return `${usd} (${rupees})`;
 }

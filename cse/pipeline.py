@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import time
 import re
-from datetime import date
+from datetime import date, datetime
 
 from cse.clarification import clarifying_question, readable_text
 from cse.calibrate import Combiner
@@ -21,6 +21,7 @@ from cse.trace import Trace
 from cse.progress import observe_client, observe_run, latency_breakdown, emit
 from cse.usage import snapshot, usage_delta
 from cse.types import Evidence, Result, Source
+from cse.memory import capture_text
 
 SUFFICIENT = (
     "True when the accepted evidence fully and consistently answers the query. "
@@ -28,11 +29,14 @@ SUFFICIENT = (
     "it is also True when the evidence shows the authoritative value of that fact, because the answer can then be given "
     "(for example: chat messages do not establish it; the ticket does). "
     "False when key facts are missing, only loosely related, or contradictory."
+    " For a briefing, overview or summary of an uploaded document, True when the evidence contains "
+    "the document content needed to summarize it; the evidence does not need to contain a pre-written summary."
 )
 UNDERSPECIFIED = (
     "True when the evidence shows the query could refer to clearly different things "
     "(for example two different systems or products sharing a name), so the user must say which. "
     "False when the evidence is about one thing."
+    " A request to summarize a whole uploaded document is not underspecified merely because that document covers multiple topics."
 )
 
 
@@ -47,6 +51,12 @@ def claim_fact_query(question):
         if match:
             return match[1].rstrip('?').strip()
     return question
+
+
+def _said(evidence, record_id, limit=200):
+    e = evidence.get(record_id)
+    text = " ".join(e.record.text.split()) if e else ""
+    return text[:limit].replace('"', "'")
 
 
 def is_refusal(text: str) -> bool:
@@ -102,12 +112,16 @@ class Engine:
         return order, probs
 
     def _check(
-        self, query: str, usable: list[Evidence], unresolved: list[Conflict], trace: Trace
+        self, query: str, usable: list[Evidence], unresolved: list[Conflict], trace: Trace, outdated: list[tuple[Evidence, str]] = ()
     ) -> tuple[float, float]:
         if not usable:
             return 0.0, 0.0
         lines = [f"Today: {self.today.isoformat()}", f"Query: {query}", "Accepted evidence:"]
         lines += [e.record.render() for e in usable]
+        if outdated:
+            # Questions about what changed need the older values; they are context, not the current answer.
+            lines.append("Outdated records, contradicted by the accepted evidence named after each:")
+            lines += [f"{e.record.render()} (outdated; contradicted by {winner})" for e, winner in outdated]
         if unresolved:
             lines.append("Unresolved contradictions: " + "; ".join(f"{a} vs {b}" for a, b, _ in unresolved))
         texts = " ".join(e.record.text for e in usable)
@@ -141,6 +155,12 @@ class Engine:
 
     @observe_run
     def run(self, question: str, budget: int | None = None) -> tuple[Result, Trace]:
+        original_question = question
+        memory = getattr(self.connector, "memory_store", None)
+        memory_context = []
+        checked = None
+        captured = False
+        answer_snapshot = None
         s = self.settings
         budget = s.budget if budget is None else budget
         trace = Trace(question, self.name)
@@ -158,7 +178,7 @@ class Engine:
             trace.add("answer", action=action, text=answer, citations=citations or [])
             usage = usage_delta(usage0, self.jev, self.llm)
             result = Result(
-                question=question,
+                question=original_question,
                 action=action,
                 answer=answer,
                 citations=citations or [],
@@ -170,11 +190,45 @@ class Engine:
                 latency_breakdown=latency_breakdown(),
                 latency_s=round(time.perf_counter() - t0, 3),
                 trace_id=trace.id,
+                memory_checked=checked,
+                remembered=captured,
             )
+            if memory and not captured and not checked:
+                memory.save_answer(result, s.dataset + ':' + self.name, self.connector, baseline=answer_snapshot)
             trace.add("latency_breakdown", **result.latency_breakdown)
             trace.add("result", **result.model_dump(exclude={"question"}))
             trace.save(s.trace_dir)
             return result, trace
+
+        if memory:
+            fact = capture_text(question)
+            if fact:
+                if not memory.settings()['enabled']:
+                    return finish('answered', 'Memory is disabled. Enable it in the Memory panel to save facts.')
+                item = memory.add(fact)
+                captured = True
+                emit('remembered', id=item['id'])
+                emit('answer_delta', text='Remembered.')
+                return finish('answered', f"Remembered [{item['id']}].", [item['id']])
+            hit, reason = memory.reuse(question, s.dataset + ':' + self.name, self.connector)
+            trace.add('memory_hit' if hit else 'memory_miss', reason=reason)
+            if hit:
+                checked = datetime.now().astimezone().isoformat(timespec='seconds')
+                emit('answer_delta', text=hit['answer'])
+                return finish('answered', hit['answer'], hit['citations'], 'From memory · checked ' + checked)
+            if memory.settings()['enabled']:
+                candidates = memory.search(question, 8)
+                if candidates:
+                    state = f"Query: {question}\nUser-requested memories:\n" + '\n'.join(r.render() for r in candidates)
+                    decision = self.jev.decide(state, {'memory_disambiguates': noul(
+                        'True only when these memories clearly and uniquely resolve the identity or meaning '
+                        'of an ambiguous name or reference in the query. False for a mere keyword match, '
+                        'conflicting identities, or an unrelated preference.',
+                        meta={'query': question, 'text': ' '.join(r.text for r in candidates)})}, trace, 'memory_context')
+                    if float(decision['memory_disambiguates']['noul']) >= .95:
+                        memory_context = candidates
+                        question += "\nIdentity context explicitly remembered by the user: " + ' '.join(r.render() for r in candidates)
+                        trace.add('memory_context', ids=[r.id for r in candidates])
 
         retrieval_query = claim_fact_query(question)
         if retrieval_query != question:
@@ -194,6 +248,7 @@ class Engine:
 
         # 3. budgeted retrieval loop; each pass searches deeper
         evidence: dict[str, Evidence] = {}
+        required_records = getattr(self.connector, 'required_record_ids', frozenset())
         usable: list[Evidence] = []
         losers: dict[str, str] = {}
         unresolved: list[Conflict] = []
@@ -272,7 +327,8 @@ class Engine:
                 if conflicts:
                     # Resolution may remove evidence, or leave contradictions. Never
                     # reuse a sufficiency judgment made on a different evidence set.
-                    p_suf, p_under = self._check(question, usable, unresolved, trace)
+                    p_suf, p_under = self._check(question, usable, unresolved, trace,
+                                                 [(evidence[l], w) for l, w in losers.items() if l in evidence])
                 elif assessment:
                     p_suf = float(assessment["sufficient"]["noul"])
                     p_under = float(assessment["underspecified"]["noul"])
@@ -288,6 +344,11 @@ class Engine:
                     rnd["decision"] = "clarify: query underspecified"
                     trace.end()
                     return finish("clarify", clarifying_question([e.record for e in usable], question), [e.record.id for e in usable])
+                if required_records.difference(evidence):
+                    rnd['decision'] = 'continue: reading remaining document parts before summarizing'
+                    trace.add('document_coverage', read=len(required_records.intersection(evidence)), total=len(required_records))
+                    trace.end()
+                    continue
                 searched_n = len({e["source"] for e in trace.of_type("retrieve")})
                 searched_sources = {e['source'] for e in trace.of_type('retrieve')}
                 fast_stop = self._direct_stop(usable, src, order, probs, searched_sources, p_suf, unresolved)
@@ -311,6 +372,10 @@ class Engine:
 
         # 4. outcome
         searched = [e["source"] for e in trace.of_type("retrieve")]
+        if required_records.difference(evidence):
+            read = len(required_records.intersection(evidence))
+            return finish('withheld', f'Read {read} of {len(required_records)} document parts before the retrieval budget ran out. '
+                          'Increase effort or ask about a specific section to continue.', explanation=self._explain(probs, searched, []))
         if not usable:
             where = ", ".join(dict.fromkeys(searched)) or "no source (budget 0)"
             return finish("withheld", f"No supporting evidence found. Searched: {where}.",
@@ -334,9 +399,18 @@ class Engine:
                 self._explain(probs, searched, []),
             )
         stale = {e.record.id: e.superseded_by for e in usable if e.superseded_by}
-        notes = [f"{l} is contradicted by {w} (fresher or more authoritative)" for l, w in losers.items()]
+        # Quote what each outdated record says, so the answer can explain it without citing it as support.
+        notes = [f"{l} is contradicted by {w} (fresher or more authoritative); it said: \"{_said(evidence, l)}\""
+                 for l, w in losers.items()]
         notes += [f"{old} is outdated, superseded by {new}" for old, new in stale.items()]
         note = " ".join([note] + notes).strip()
+        if memory_context:
+            # Preserve the identity evidence in the answer even when another source supplies the fact.
+            present = {e.record.id for e in usable}
+            usable += [Evidence(record=r, authority=.95, p_support=1) for r in memory_context if r.id not in present]
+            note += " Cite the remembered identity context used to resolve the question."
+        if memory:
+            answer_snapshot = memory.prepare_answer(original_question, self.connector, {e.record.id: e.record for e in usable})
         text, cites = self.llm.answer(question, usable, note)
         if not text:
             error = getattr(self.llm, "last_error", "") or "empty response"
@@ -347,6 +421,11 @@ class Engine:
         if not cites or is_refusal(text):
             return finish("withheld", "The available evidence does not support an answer.",
                           explanation=self._explain(probs, searched, []))
+        if memory_context:
+            for record in memory_context:
+                if record.id not in cites:
+                    cites.append(record.id)
+                    text += f" [{record.id}]"
         return finish(action, text, cites, self._explain(probs, searched, cites))
 
     def _explain(self, probs: dict[str, float], searched: list[str], cites: list[str]) -> str:

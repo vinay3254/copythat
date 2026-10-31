@@ -531,6 +531,9 @@ python -m cse.pipeline "Why is login slow?" --budget 6
 # run evaluation: engine vs baseline
 python -m cse.eval --system all --budget 6
 
+# If LLM_BASE_URL uses the local OmniRoute endpoint, start that service first:
+# OMNIROUTE_SERVER_HOST=127.0.0.1 omniroute serve --no-open --no-tray --headless
+
 # web UI: clean chat with citation chips, a decisions panel
 # (source ranking, evidence scores, rounds, baseline comparison, trace), 👍/👎 feedback
 python -m cse.web            # http://127.0.0.1:8600 (serves the prebuilt web/)
@@ -720,6 +723,78 @@ The application binds to `127.0.0.1`.
 See [MCP verification results](docs/mcp-sources-verification.md) for real local
 server answers, trace excerpts, credential requirements and limitations.
 
+Uploaded PDFs preserve native text and use local Tesseract OCR for scanned pages.
+On Debian/Ubuntu, install `poppler-utils` and `tesseract-ocr`; Pillow is included in
+`requirements.txt`. Vision transcription is a fallback when local OCR finds no
+text. Scanned PDFs support up to 30 pages; larger scans must be split. Failed
+replacements preserve the previously uploaded document. Files can also be
+pasted or dropped onto the composer.
+Questions referring to an uploaded document run against that file in both
+CopyThat and long-context modes. Missing or ambiguous file references ask for an
+upload or filename before any model call. Full-document briefings read all parts;
+if the retrieval budget ends first, CopyThat reports how much remains instead
+of presenting a partial read as a complete summary.
+
+The Pipeline view starts with an empty overview, follows actual activity during
+a question, and enables replay only after a recorded answer is selected. Stages
+not observed in that run are dimmed. Model connection failures and context-limit
+failures appear separately from insufficient evidence.
+
+GitHub can use its hosted read-only MCP endpoint with an environment-backed
+Authorization header. Set `query_prefix` to keep search tools scoped to a
+repository. A fixed read tool such as `get_file_contents` uses `query_arg: null`
+and explicit `owner`, `repo` and `path` arguments; embedded MCP text resources
+are included in retrieved evidence.
+
+The Supabase preset scopes the hosted MCP server with `SUPABASE_PROJECT_REF`
+and `read_only=true`. Its `list_tables` tool provides public-schema metadata;
+SQL execution is not enabled by this connector. `SUPABASE_ACCESS_TOKEN` stays
+in the ignored environment file. Credential-bearing URL query strings remain
+rejected; only the project/read-only/feature parameters are accepted for the
+official Supabase endpoint.
+
+In **MCP Servers → GitHub**, paste a repository URL or `owner/repository` into
+**GitHub repository**, then choose **Fetch repository**. CopyThat resolves a
+commit and reads source files through the connected MCP server. Progress and
+the imported file count appear on the card. Questions then search this indexed
+commit snapshot across code and documentation, with links to the source files.
+Fetch again to update it. The index persists locally under ignored,
+owner-only `mcp_repo_cache/`; no repository code is executed.
+
+Imports support up to 300 text source files, 200 KB per file, and 8 MB total.
+Generated directories, binaries and environment-secret files are skipped.
+Limits or unreadable files are reported as a partial import. Cached searches
+are recorded as `repository_search` trace events, separately from live MCP calls.
+
+In **MCP Servers → gdrive**, paste a Google Drive file link or ID into
+**Google Drive file**, then choose **Connect file**. The app verifies access
+through the existing OAuth connection and reads file contents with
+`gdrive_read_file`. Google Docs, Sheets and Slides use text exports; PDF and
+DOCX downloads are decoded and extracted locally. Folder links are rejected.
+Content search uses at most 250,000 characters per read, with Drive source links.
+Other binary formats are not treated as document text.
+
+In **MCP Servers → supabase**, enter a project URL or project reference and one or
+more comma-separated schemas, then choose **Connect project**. Existing token
+references are preserved. CopyThat verifies access using read-only `list_tables`
+and exposes tables, columns, keys and relationships. This does not enable row
+queries or SQL execution. Both controls use the existing local source-change
+approval flow and display failed access checks without claiming success.
+
+Each GitHub, Supabase and Drive card includes an expandable **Account repositories**,
+**Account projects** or **Account files** list. Listings use the existing connected
+credentials and show only accessible resources. GitHub and Supabase account
+listings use their read-only account APIs; Drive uses `gdrive_search` through MCP.
+Use **Load more** for paginated results and **Refresh** after account access changes.
+Choosing an entry fills the existing connection form; connecting or fetching remains
+an explicit action. Listing account resources does not switch the active source.
+
+Approval requests appear in a compact popup above the current screen. **Allow once**
+and **Deny** keep the existing one-operation approval rules. **Later** hides the
+popup without approving it; use the **Devices & approvals** badge to review pending
+requests again. Device settings remain in the manually opened panel. Pairing
+requests use the same popup, including the matching phone code.
+
 ## Remote control
 
 CopyThat runs queries on the laptop. Paired phones share its stored conversations,
@@ -815,4 +890,56 @@ cd frontend && npm run build
 .venv/bin/python -m tests.browser_server
 # From frontend/ (use CSE_CHROMIUM_PATH if Chromium is installed elsewhere):
 CSE_BROWSER_URL=http://127.0.0.1:8613 npx playwright test remote.spec.ts stream-parser.spec.ts
+```
+
+## Memory
+
+CopyThat shares saved facts and preferences across all conversations, datasets,
+and paired devices on the same server. Start `.venv/bin/python -m cse.web`, then
+open **Memory** in the header. Add or search facts, edit them inline, pin them,
+delete them, or confirm **Forget everything** to remove saved facts and cached
+answers. Existing conversations and their historical answers remain in chat.
+
+Start a message with **remember**, **note that**, or **from now on** to save the
+text after that trigger. For example, `Remember: Priya means Priya Sharma in
+Platform`. CopyThat acknowledges it without retrieval or model calls. Use
+**Remember this** on a user message or answer to save its full text. Nothing else
+is silently captured as a user fact. Saved identity context can resolve a later
+ambiguous question; memory evidence uses brain citation chips such as `[MEM-3]`.
+Memories have authority 0.95 and freshness based on their last edit date.
+
+**Use memory** controls capture, retrieval, and answer reuse. Explicit saves and
+management remain available while it is off. **Reuse checked answers** separately
+controls answer reuse. Eligible answers use exact normalized question matching or
+FTS candidates with token-set intersection/union of at least 0.85, within the same
+dataset and answer mode. A hit shows **From memory · checked <time>** and spends
+zero model tokens. Each reuse refreshes connector searches and verifies citation
+contents/dates, source membership, and topic search results. New or changed topic
+records, vanished citations, failed or truncated freshness checks force a normal
+run. Clarifications, withheld answers and answers with unresolved conflicts are
+never reused. Reuse fails closed with enabled MCP sources, whose adapter cannot
+currently certify freshness after transport failures. Trace events record
+`memory_hit` or `memory_miss` and the reason.
+
+Storage is SQLite with FTS5 in the gitignored `reports/memory.db`, owner-only
+(0600). A custom report directory relocates it alongside the other local stores.
+Remote devices may read, add and edit; remote delete/clear requests require the
+existing **Allow once / Deny** approval flow, bound to the exact operation.
+The laptop can delete directly. IDs are `MEM-<n>` and are never recycled.
+
+Authenticated endpoints: `GET /api/memory` (optional `?q=`), `POST /api/memory`
+(`text`, optional `pinned` and `source`; include `id` to update),
+`POST /api/memory/delete` (`id`), `POST /api/memory/clear`, and
+`POST /api/memory/settings` (boolean `enabled`, `answer_reuse`). POSTs require
+`X-CopyThat-Request: 1`, as do other application APIs.
+
+Deterministic coverage uses fake models and real SQLite/HTTP/SSE:
+
+```bash
+.venv/bin/pytest -q
+cd frontend && npm run build
+# In another terminal from the repository root:
+.venv/bin/python -m tests.browser_server
+# From frontend/; optionally set CSE_CHROMIUM_PATH to an installed Chrome:
+CSE_BROWSER_URL=http://127.0.0.1:8613 npx playwright test memory.spec.ts
 ```

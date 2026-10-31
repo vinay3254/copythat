@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Layers, Moon, Sun, Shield, Terminal, ArrowRight, User } from "lucide-react";
+import { Moon, Sun, Terminal, ArrowRight } from "lucide-react";
 import type { AuthConfig, AuthUser } from "@/lib/api";
 import { api } from "@/lib/api";
 
@@ -95,18 +95,7 @@ export function LoginGate({ dark, onToggleTheme, config, onLoginSuccess }: Login
               </svg>
               <span>Continue with Google</span>
             </a>
-          ) : (
-            <div
-              className="w-full flex items-center justify-between py-2.5 px-4 rounded-xl border border-dashed border-border text-muted-foreground text-xs opacity-70"
-              title="Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env to enable"
-            >
-              <div className="flex items-center gap-2.5">
-                <Shield size={14} />
-                <span>Google OAuth</span>
-              </div>
-              <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-muted">Not configured</span>
-            </div>
-          )}
+          ) : null}
 
           {githubEnabled ? (
             <a
@@ -118,25 +107,14 @@ export function LoginGate({ dark, onToggleTheme, config, onLoginSuccess }: Login
               </svg>
               <span>Continue with GitHub</span>
             </a>
-          ) : (
-            <div
-              className="w-full flex items-center justify-between py-2.5 px-4 rounded-xl border border-dashed border-border text-muted-foreground text-xs opacity-70"
-              title="Add GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET to .env to enable"
-            >
-              <div className="flex items-center gap-2.5">
-                <Shield size={14} />
-                <span>GitHub OAuth</span>
-              </div>
-              <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-muted">Not configured</span>
-            </div>
-          )}
+          ) : null}
         </div>
 
         {devAllowed && (
           <form onSubmit={handleDevLogin} className="pt-3 border-t border-border space-y-2.5">
             <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
               <Terminal size={13} />
-              <span>Developer bypass</span>
+              <span>Local development</span>
             </div>
             <div className="flex gap-2">
               <input
@@ -155,13 +133,7 @@ export function LoginGate({ dark, onToggleTheme, config, onLoginSuccess }: Login
                 <ArrowRight size={13} />
               </button>
             </div>
-            {!googleEnabled && !githubEnabled && (
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
-                Add <code className="text-foreground font-mono">GOOGLE_CLIENT_ID</code> or{" "}
-                <code className="text-foreground font-mono">GITHUB_CLIENT_ID</code> to your{" "}
-                <code className="text-foreground font-mono">.env</code> file for live OAuth login.
-              </p>
-            )}
+
           </form>
         )}
       </div>

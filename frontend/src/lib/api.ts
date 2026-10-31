@@ -51,6 +51,8 @@ export interface Result {
   latency_breakdown?: Record<string, number>;
   latency_s: number;
   trace_id: string;
+  memory_checked?: string | null;
+  remembered?: boolean;
 }
 
 export interface RankRow {
@@ -89,6 +91,8 @@ export interface TraceEvent {
 }
 
 export interface AskResponse {
+  document?: { name: string; parts: number };
+  activity?: ActivityStep[];
   records?: Record<string, { source: string; kind?: string }>;
   mode: "engine" | "llm_sql" | "long_context";
   sql: {
@@ -115,6 +119,15 @@ export interface AskResponse {
   jev_disabled: boolean;
   trace: TraceEvent[];
   comparisons: { system: string; result: Result }[];
+}
+
+export interface ActivityStep {
+  id: string;
+  name: string;
+  detail: string;
+  status: 'running' | 'done' | 'error' | 'cancelled' | 'interrupted';
+  started_at: number;
+  duration_s?: number;
 }
 
 export interface Meta {
@@ -163,7 +176,7 @@ export const api = {
   },
   ask: (body: { question: string; budget: number; mode: Mode; dataset?: string }) =>
     post<AskResponse | CompareResponse>("/api/ask", body),
-  uploads: async (): Promise<UploadedFile[]> => (await (await fetch("/api/uploads")).json()).files,
+  uploads: async (): Promise<UploadedFile[]> => (await get<{ files: UploadedFile[] }>("/api/uploads")).files,
   upload: async (file: File): Promise<{ chunks: number; files: UploadedFile[] }> => {
     const url = '/api/upload?name=' + encodeURIComponent(file.name);
     const send = async (approval?: string): Promise<{ chunks: number; files: UploadedFile[] }> => {

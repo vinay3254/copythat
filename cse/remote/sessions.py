@@ -17,6 +17,13 @@ class Cancelled(Exception):
     pass
 
 
+def finish_activity(message, status):
+    for live in message.get('live', {}).values():
+        for step in live.get('steps', []):
+            if step['status'] == 'running':
+                step.update(status=status, duration_s=max(0, time.time() - step['started_at']))
+
+
 def frame(event):
     return f"id: {event['id']}\nevent: {event['event']}\ndata: {json.dumps(event['data'], default=str)}\n\n".encode()
 
@@ -33,6 +40,7 @@ class Sessions:
             for m in session['messages']:
                 if m['status'] in ('running', 'queued', 'stopping'):
                     m['status'] = 'interrupted'
+                    finish_activity(m, 'interrupted')
         self.save()
 
     def save(self):
@@ -158,6 +166,15 @@ class Sessions:
                         live['response'] = payload['response']
                     elif kind in ('stage', 'usage'):
                         live.update(payload)
+                    elif kind == 'activity':
+                        steps = live.setdefault('steps', [])
+                        step = copy.deepcopy(payload['step'])
+                        existing = next((i for i, old in enumerate(steps) if old['id'] == step['id']), None)
+                        if existing is None:
+                            steps.append(step)
+                            del steps[:-200]
+                        else:
+                            steps[existing] = step
                     self.emit(sid, kind, {'message_id': message['id'], **payload})
             try:
                 if stop.is_set():
@@ -172,6 +189,7 @@ class Sessions:
             except Exception as exc:
                 with self.lock:
                     message['status'] = 'cancelled' if stop.is_set() or isinstance(exc, Cancelled) else 'error'
+                    finish_activity(message, message['status'])
                     self.emit(sid, message['status'], {'message_id': message['id'], 'error': 'Search stopped' if message['status'] == 'cancelled' else 'Search failed; try again'})
 
             finally:

@@ -36,7 +36,9 @@ def validate_query(body):
     compare = body.get('compare', [])
     if type(adaptive) is not bool or not isinstance(compare, list) or len(compare) > 2 or any(c not in ('B0', 'B1') for c in compare):
         raise ValueError('Invalid settings')
-    return dict(question=question, mode=mode, dataset=dataset, budget=budget, adaptive=adaptive, compare=compare)
+    from cse.scope import parse_sources
+    return dict(question=question, mode=mode, dataset=dataset, budget=budget, adaptive=adaptive, compare=compare,
+                sources=parse_sources(body.get('sources')))
 
 
 def route(h, app, method, path, body=None):
@@ -143,7 +145,7 @@ def route(h, app, method, path, body=None):
                 request = validate_query(body)
                 request_app = app.for_dataset(request['dataset'])
                 def run(b, progress):
-                    return request_app.ask(b['question'], b['budget'], b['compare'], b['adaptive'], mode=b['mode'], progress=progress)
+                    return request_app.ask(b['question'], b['budget'], b['compare'], b['adaptive'], mode=b['mode'], progress=progress, sources=b.get('sources'))
                 h._json(202, sessions.submit(sid, request, actor, run))
             elif len(parts) == 4 and parts[3] == 'stop' and method == 'POST':
                 sessions.stop(sid)
