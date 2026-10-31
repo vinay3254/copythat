@@ -25,3 +25,6 @@ reports/remote/
 reports/memory.db*
 .playwright-mcp/
 mcp_repo_cache/
+
+# Keep local Markdown documentation out of Git.
+/docs/**/*.md
